@@ -26,6 +26,7 @@ exports.run = async function () {
   assert.match(method, /quantity/)
   assert.match(method, /main\.py:7/)
   assert.match(method, /\[生成测试\]\(command:codeAtlas.testing\?/)
+  assert.doesNotMatch(method, /复杂度|推导/)
   const flowLink = method.match(/\[查看工作流程\]\(command:codeAtlas.workflow\?([^)]+)\)/)
   assert.ok(flowLink, 'workflow link')
   const [targetId] = JSON.parse(decodeURIComponent(flowLink[1]))
@@ -109,6 +110,49 @@ exports.run = async function () {
   await commands.executeCommand('workbench.action.files.revert')
   await commands.executeCommand('codeAtlas.refresh')
   console.log('CodeAtlas Python test mode passed')
+  const algorithms = await open('algorithms.py')
+  const algorithmEditor = await window.showTextDocument(algorithms, vscode.ViewColumn.One)
+  const selectCode = text => {
+    const pos = algorithms.positionAt(algorithms.getText().indexOf(text))
+    algorithmEditor.selection = new vscode.Selection(pos, pos)
+  }
+  const findComplexity = async name => {
+    const tabs = () => window.tabGroups.all.flatMap(group => group.tabs)
+    for (let i=0;i<90;i++) {
+      const tab = tabs().find(t=>t.label==='复杂度 · '+name)
+      if (tab) return tab
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+    assert.fail('Missing complexity panel for '+name+' in '+tabs().map(t=>t.label))
+  }
+  const symbolId = name => algorithms.uri.toString()+'/'+name
+  selectCode('matches.append')
+  const summary = await commands.executeCommand('codeAtlas.complexity')
+  assert.equal(summary.id,symbolId('collect_matches'))
+  assert.equal(summary.time,'O(n · m)')
+  assert.equal(summary.space,'O(n · m)')
+  assert.ok(!Object.hasOwn(summary,'explanation'))
+  await findComplexity('collect_matches')
+  await window.showTextDocument(algorithms,vscode.ViewColumn.One)
+  selectCode('middle =')
+  await findComplexity('binary_search')
+  const sort = await commands.executeCommand('codeAtlas.complexity',symbolId('sorted_squares'))
+  assert.equal(sort.time,'O(n log n)')
+  await findComplexity('sorted_squares')
+  await window.showTextDocument(algorithms,vscode.ViewColumn.One)
+  const start = algorithms.getText().indexOf('sorted(squares)')
+  const sortRange = new Range(algorithms.positionAt(start),algorithms.positionAt(start+'sorted(squares)'.length))
+  assert.ok(await algorithmEditor.edit(edit=>edit.replace(sortRange,'squares')))
+  assert.ok(algorithms.isDirty)
+  const revised = await commands.executeCommand('codeAtlas.complexity',symbolId('sorted_squares'))
+  assert.deepEqual([revised.time,revised.space],['O(n)','O(n)'])
+  const flow = await checkPanel(targetId,'Cart.checkout')
+  const cost = await findComplexity('sorted_squares')
+  assert.notEqual(flow,cost)
+  await window.tabGroups.close([flow,cost])
+  await window.showTextDocument(algorithms,vscode.ViewColumn.One)
+  await commands.executeCommand('workbench.action.files.revert')
+  console.log('CodeAtlas on-demand complexity analysis passed')
   const external = Uri.joinPath(root, 'new_module.py')
   const client = 'from new_module import calc\nvalue = calc()\n'
   // Use a real file in this isolated project so imports resolve within its root.

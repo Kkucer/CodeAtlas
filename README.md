@@ -12,7 +12,7 @@
 
 ## 安装
 
-使用 VS Code 1.90 或更高版本。已有 VSIX 安装包时，打开扩展面板的「…」菜单，选择「从 VSIX 安装…」，选中 `codeatlas-python-0.3.0.vsix`。安装后在活动栏打开 CodeAtlas。
+使用 VS Code 1.90 或更高版本。已有 VSIX 安装包时，打开扩展面板的「…」菜单，选择「从 VSIX 安装…」，选中 `codeatlas-python-0.4.0.vsix`。安装后在活动栏打开 CodeAtlas。
 
 从源码生成 VSIX 需要 Node.js 22 或更高版本和 npm。
 
@@ -53,6 +53,16 @@ npm run package
 [查看报价方法的宽屏流程图](docs/workflow-panel.png)。下面是批量处理函数 `batch_total` 的流程，虚线回到循环开头。已付款的订单会跳过，捕获 `ValueError` 时退出循环。
 
 <img src="docs/workflow-panel-loop.png" width="810" alt="浅色主题的批量处理流程，包括循环回边、跳过已付款订单和捕获异常后退出循环">
+
+## 按需分析时间和空间复杂度
+
+在 [algorithms.py](examples/complexity/algorithms.py) 的函数内右键，选择「CodeAtlas → 分析时间与空间复杂度」。也可以从命令面板或侧边栏的「…」打开。独立编辑器标签页默认只显示估算结果和输入规模，支持跟随光标、切换函数和固定当前函数。
+
+<img src="docs/complexity.png" width="600" alt="独立复杂度面板的默认状态">
+
+点击「解释时间」或「解释空间」才会生成对应的中文推导。点击步骤跳转到源码，按 Esc 收起。[查看时间推导示例](docs/complexity-time.png) · [查看空间推导示例](docs/complexity-space.png)
+
+分析使用本地语法树和项目调用关系，支持常见循环、推导式、容器操作、排序和部分递归模式。无需执行项目代码或调用 AI。时间按常见上界估算，基本运算按固定字长处理，哈希操作按通常均摊成本处理。峰值额外空间包含新增返回值和递归栈。动态调用、自定义运算符、复杂退出条件等可能无法确定或估算不准。
 
 ## 从函数生成测试
 

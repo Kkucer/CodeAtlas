@@ -1,8 +1,8 @@
 {
   "name": "codeatlas-python",
   "displayName": "CodeAtlas · Python 代码地图",
-  "description": "查看 Python 中文悬停说明、架构和流程图，自动生成单元测试与边界用例，逐项对比结果。",
-  "version": "0.3.0",
+  "description": "查看 Python 中文悬停说明、架构与工作流程，按需分析时间和空间复杂度，生成测试并对比结果。",
+  "version": "0.4.0",
   "publisher": "codeatlas-local",
   "private": true,
   "engines": {
@@ -92,6 +92,12 @@
         "title": "运行当前函数的测试",
         "category": "CodeAtlas",
         "enablement": "isWorkspaceTrusted && editorLangId == python"
+      },
+      {
+        "command": "codeAtlas.complexity",
+        "title": "分析时间与空间复杂度",
+        "category": "CodeAtlas",
+        "icon": "$(graph-line)"
       }
     ],
     "menus": {
@@ -100,23 +106,36 @@
           "command": "codeAtlas.refresh",
           "when": "view == codeAtlas.graph",
           "group": "navigation"
+        },
+        {
+          "command": "codeAtlas.complexity",
+          "when": "view == codeAtlas.graph",
+          "group": "analysis@1"
         }
       ],
       "editor/context": [
         {
-          "command": "codeAtlas.local",
+          "submenu": "codeAtlas.editorMenu",
           "when": "editorLangId == python",
           "group": "navigation@20"
+        }
+      ],
+      "codeAtlas.editorMenu": [
+        {
+          "command": "codeAtlas.local",
+          "group": "1_read@0"
         },
         {
           "command": "codeAtlas.workflow",
-          "when": "editorLangId == python",
-          "group": "navigation@21"
+          "group": "1_read@1"
+        },
+        {
+          "command": "codeAtlas.complexity",
+          "group": "2_analysis@1"
         },
         {
           "command": "codeAtlas.testing",
-          "when": "editorLangId == python",
-          "group": "navigation@22"
+          "group": "3_test@1"
         }
       ]
     },
@@ -155,15 +174,21 @@
           "description": "单个用例的最长运行时间，单位为毫秒。"
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "codeAtlas.editorMenu",
+        "label": "CodeAtlas"
+      }
+    ]
   },
   "scripts": {
-    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js",
+    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js && node --check media/complexity/panel.js",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
     "vscode:prepublish": "npm run check && npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "package": "vsce package --no-dependencies --githubBranch main --skip-license",
-    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts",
+    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts && node --import tsx test/complexity-ui.ts",
     "test:host": "npm run build && node test/run-vscode.cjs",
     "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
   },

@@ -6,6 +6,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-test-'))
 const folder = path.join(tmp, 'shop')
 fs.cpSync('examples/shop', folder, { recursive: true })
 fs.copyFileSync('examples/testing/checkout.py', path.join(folder, 'checkout.py'))
+fs.copyFileSync('examples/complexity/algorithms.py', path.join(folder, 'algorithms.py'))
 const binary = process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code'
 const args = ['--user-data-dir=' + path.join(tmp, 'profile'), '--extensions-dir=' + path.join(tmp, 'extensions')]
 let devPath = process.cwd()

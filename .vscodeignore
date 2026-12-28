@@ -12,3 +12,5 @@
 !media/testing.css
 !resources/runner.py
 !resources/support.py
+!media/complexity/panel.css
+!media/complexity/panel.js

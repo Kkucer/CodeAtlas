@@ -6,6 +6,7 @@ import { Workspace } from './workspace'
 import { WorkflowBuilder, workflowOwner } from './workflow'
 import type { Project } from './project'
 import { TestController, testingCommand } from './testing/controller'
+import { ComplexityPanel } from './complexity/panel'
 
 const viewId = 'codeAtlas.graph'
 type Request = { mode: 'local' | 'workflow' | 'testing'; id?: string }
@@ -75,6 +76,8 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     this.editor = editor
     this.render()
   }
+
+  get pythonEditor() { return this.editor }
 
   async show(mode: Request['mode'] | 'panel' | 'testingPanel', id?: string) {
     const doc = this.editor?.document
@@ -271,6 +274,7 @@ export function activate(context: vscode.ExtensionContext) {
   const workspace = new Workspace()
   const sidebar = new Sidebar(workspace, context)
   context.subscriptions.push(workspace, sidebar,
+    new ComplexityPanel(context.extensionUri, workspace, () => sidebar.pythonEditor, pos => sidebar.jump(pos)),
     vscode.window.registerWebviewViewProvider(viewId, sidebar),
     workspace.onChange(() => sidebar.render()),
     vscode.window.onDidChangeActiveTextEditor(editor => sidebar.setEditor(editor)),
