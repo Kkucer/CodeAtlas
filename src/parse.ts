@@ -1,8 +1,8 @@
 import { parser } from '@lezer/python'
 import type { SyntaxNode as Node } from '@lezer/common'
-import { ancestor, Expr, Kind, Parsed, Relation, Source, SymbolInfo, Use } from './model'
+import { ancestor, Expr, Kind, lineAt, Parsed, Relation, Source, SymbolInfo, Use } from './model'
 
-function children(n: Node | null): Node[] {
+export function children(n: Node | null): Node[] {
   const result: Node[] = []
   for (let c = n?.firstChild; c; c = c.nextSibling) {
     if (c.name !== 'Comment') result.push(c)
@@ -35,13 +35,7 @@ export function parse(source: Source): Parsed {
   const starts = [0]
   for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1)
   function position(n: Node) {
-    let low = 0, high = starts.length
-    while (low + 1 < high) {
-      const mid = (low + high) >>> 1
-      if (starts[mid] <= n.from) low = mid
-      else high = mid
-    }
-    return { uri, from: n.from, to: n.to, line: low + 1 }
+    return { uri, from: n.from, to: n.to, line: lineAt(starts, n.from) }
   }
   function raw(n?: Node | null) { return n ? text.slice(n.from, n.to) : '' }
   function compact(n?: Node | null) { return raw(n).replace(/\s+/g, ' ').trim().slice(0, 240) }
@@ -333,7 +327,13 @@ export function parse(source: Source): Parsed {
       case 'ForStatement': {
         const idx = list.findIndex(c => c.name === 'in')
         if (idx < 0) return
-        for (const token of list.slice(0, idx)) bind(token, scope)
+        const targets = list.slice(0, idx).filter(c => !['for', 'async', ','].includes(c.name))
+        for (const token of targets) {
+          const item = bind(token, scope)
+          if (item && item.from === token.from && targets.length === 1 && list[idx + 1]) {
+            item.iterable = expression(list[idx + 1])
+          }
+        }
         for (const child of list.slice(idx + 1)) walk(child, scope)
         return
       }
@@ -372,5 +372,5 @@ export function parse(source: Source): Parsed {
   walk(tree.topNode, mod)
   let incomplete = false
   tree.iterate({ enter(node) { if (node.type.isError) incomplete = true; return !incomplete } })
-  return { ...source, module: mod, symbols, uses, incomplete }
+  return { ...source, tree, starts, module: mod, symbols, uses, incomplete }
 }

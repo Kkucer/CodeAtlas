@@ -106,7 +106,7 @@ export class Project {
     }
   }
 
-  private member(cls: SymbolInfo, name: string, seen = new Set<SymbolInfo>()): SymbolInfo | undefined {
+  member(cls: SymbolInfo, name: string, seen = new Set<SymbolInfo>()): SymbolInfo | undefined {
     if (seen.has(cls) || seen.size > 32) return
     seen.add(cls)
     const local = cls.names.get(name)
@@ -136,8 +136,9 @@ export class Project {
     if (depth > 16) return
     if (s.kind === 'parameter' && ['self', 'cls'].includes(s.name)) return ancestor(s, 'class')
     const scope = s.parent!
-    if (s.annotation) {
-      const type = s.annotation.replace(/['"]/g, '').replace(/^Optional\[(.*)\]$/, '$1').split('|')[0].trim()
+    const declared = s.annotation || (s.iterable && this.type(s))
+    if (declared) {
+      const type = declared.replace(/['"]/g, '').replace(/^Optional\[(.*)\]$/, '$1').split('|')[0].trim()
       if (type === 'Self') return ancestor(s, 'class')
       const target = this.resolve(scope, type.split('.'), depth + 1)
       if (target?.kind === 'class') return target
@@ -208,7 +209,8 @@ export class Project {
     let active = file.module
     for (const s of file.symbols) {
       if ((s.kind === 'function' || s.kind === 'class') &&
-          s.bounds.from <= offset && offset < s.bounds.to) active = s
+          s.bounds.from <= offset && (offset < s.bounds.to ||
+          (offset === s.bounds.to && offset === file.text.length && !file.text.endsWith('\n')))) active = s
     }
     const hit = this.hit(uri, offset)
     if (active.kind !== 'function' && hit && !hit.relation) return hit.symbol
@@ -254,6 +256,10 @@ export class Project {
     if (s.kind === 'function') {
       const values = s.returns.map(expr => this.infer(s, expr))
       type = values.length ? (values.every(Boolean) ? [...new Set(values)].join(' | ') : '') : 'None'
+    } else if (s.iterable) {
+      const container = this.infer(s.parent!, s.iterable)
+      const match = /^(?:(?:typing|collections\.abc)\.)?(?:list|List|set|Set|Iterable|Iterator|Sequence|AsyncIterable|AsyncIterator)\[(.+)\]$/.exec(container)
+      type = match?.[1] || (container === 'range' ? 'int' : container === 'str' ? 'str' : '')
     } else type = this.infer(s.expressionScope || s.parent!, s.expression)
     this.resolving.delete(s)
     this.types.set(s, type.slice(0, 240))

@@ -1,3 +1,5 @@
+import type { Tree } from '@lezer/common'
+
 export type Kind = 'module' | 'class' | 'function' | 'variable' | 'field' | 'parameter'
 export type Relation = '调用' | '继承' | '读取' | '写入' | '导入' | '类型' | '装饰'
 export interface Span { from: number; to: number }
@@ -14,6 +16,7 @@ export interface SymbolInfo extends Position {
   signature?: string
   annotation?: string
   value?: string
+  iterable?: Expr
   expressionScope?: SymbolInfo
   expression?: Expr
   returns: Expr[]
@@ -54,6 +57,8 @@ export interface Source {
 }
 
 export interface Parsed extends Source {
+  tree: Tree
+  starts: number[]
   module: SymbolInfo
   symbols: SymbolInfo[]
   uses: Use[]
@@ -82,4 +87,14 @@ export function label(s: SymbolInfo) {
 export function ancestor(s: SymbolInfo | undefined, kind: Kind): SymbolInfo | undefined {
   while (s && s.kind !== kind) s = s.parent
   return s
+}
+
+export function lineAt(starts: number[], offset: number) {
+  let low = 0, high = starts.length
+  while (low + 1 < high) {
+    const mid = (low + high) >>> 1
+    if (starts[mid] <= offset) low = mid
+    else high = mid
+  }
+  return low + 1
 }

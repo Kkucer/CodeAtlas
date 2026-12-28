@@ -25,6 +25,12 @@ exports.run = async function () {
   assert.match(method, /float/)
   assert.match(method, /quantity/)
   assert.match(method, /main\.py:7/)
+  const flowLink = method.match(/\[查看工作流程\]\(command:codeAtlas.workflow\?([^)]+)\)/)
+  assert.ok(flowLink, 'workflow link')
+  const [targetId] = JSON.parse(decodeURIComponent(flowLink[1]))
+  assert.match(targetId, /pricing\.py\/Cart\/checkout$/)
+  await commands.executeCommand('codeAtlas.workflow', targetId)
+  await commands.executeCommand('codeAtlas.workflow')
   await commands.executeCommand('codeAtlas.local')
   const link = method.match(/\[pricing\.py:23\]\(command:codeAtlas.jump\?([^)]+)\)/)
   assert.ok(link, 'definition link')
@@ -50,6 +56,37 @@ exports.run = async function () {
   const temp = await workspace.openTextDocument({language:'python', content:'名 = "🌏"\n结果 = 名 + "!"\n'})
   assert.match(await info(temp, temp.getText().lastIndexOf('名')), /字符串/)
   assert.equal(await info(main, main.getText().indexOf('收据')), '')
+  // The panel title is updated only when its webview has loaded and requested
+  // a diagram from the extension. Check navigation between two different files.
+  async function checkPanel(id, expected) {
+    await commands.executeCommand('codeAtlas.workflowPanel', id)
+    const tabs = () => window.tabGroups.all.flatMap(group => group.tabs)
+    for (let i = 0; i < 100; i++) {
+      const tab = tabs().find(tab => tab.label === '流程 · ' + expected)
+      if (tab) return tab
+      await new Promise(resolve => setTimeout(resolve,100))
+    }
+    assert.fail('Missing workflow for ' + expected + '. Tabs: ' + tabs().map(t=>t.label))
+  }
+  await checkPanel(targetId,'Cart.checkout')
+  const orderId = Uri.joinPath(root, 'orders.py').toString() + '/Order'
+  const quoteId = orderId + '/quote'
+  await checkPanel(quoteId, 'Order.quote')
+  await commands.executeCommand('codeAtlas.workflowStep', quoteId, 1)
+  const selectedStep = window.activeTextEditor
+  assert.equal(path.basename(selectedStep.document.fileName),'orders.py')
+  assert.equal(selectedStep.selection.start.line,15)
+  assert.equal(selectedStep.document.getText(selectedStep.selection),'raise ValueError("数量必须为正")')
+  await commands.executeCommand('codeAtlas.workflowStep', quoteId, 999)
+  assert.equal(selectedStep.selection.start.line,15)
+  assert.ok(await selectedStep.edit(edit => edit.insert(new vscode.Position(15,0), '            # 未保存的行\n')))
+  await new Promise(resolve=>setTimeout(resolve,500))
+  await commands.executeCommand('codeAtlas.workflowStep', quoteId, 1)
+  assert.equal(selectedStep.selection.start.line,16)
+  assert.equal(selectedStep.document.getText(selectedStep.selection),'raise ValueError("数量必须为正")')
+  await commands.executeCommand('workbench.action.files.revert')
+  const tab = await checkPanel(orderId,'Order')
+  await window.tabGroups.close(tab)
   const external = Uri.joinPath(root, 'new_module.py')
   const client = 'from new_module import calc\nvalue = calc()\n'
   // Use a real file in this isolated project so imports resolve within its root.

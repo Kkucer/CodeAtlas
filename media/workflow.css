@@ -1,0 +1,139 @@
+/* Use the editor's own surface, selection and symbol colours in both hosts. */
+body[data-panel=true] { --bg: var(--vscode-editor-background, #1e1e1e); --text: var(--vscode-editor-foreground, #ccc) }
+body[data-panel=true] .bar { padding: 6px 10px }
+.panel-title { font-size: 1em; font-weight: 500 }
+.zoom-level { width: 46px; font-size: .92em; color: var(--muted) }
+.flow-action { display: none }
+.row:hover .flow-action, .row:focus-within .flow-action, .center .flow-action { display: inline-flex }
+.center .flow-action { opacity: 1; margin-left: 5px }
+.workflow-view {
+  --wf-line: color-mix(in srgb, var(--text) 47%, var(--bg));
+  --wf-fill: color-mix(in srgb, var(--text) 4%, var(--bg));
+  --wf-good: var(--vscode-charts-green, #64b794);
+  --wf-warn: var(--vscode-charts-yellow, #e8b75b);
+  --wf-call: var(--vscode-symbolIcon-functionForeground, #bc91ed);
+  --wf-stop: var(--vscode-errorForeground, #f48771);
+  padding: 0 9px 20px;
+  container-type: inline-size;
+}
+.vscode-light .workflow-view, .vscode-high-contrast-light .workflow-view {
+  --wf-warn: #916000; --wf-good: #166c4b; --wf-call: #7751a4;
+}
+.wf-tools, .wf-title, .wf-method-bar, .wf-label, .wf-bases, .wf-targets, .wf-end {
+  display: flex; align-items: center; gap: 5px;
+}
+.wf-tools {
+  position: sticky; top: 0; z-index: 3; margin-bottom: 4px; padding: 6px 0;
+  background: var(--bg); border-bottom: 1px solid var(--border); gap: 2px
+}
+.wf-tools .tool[aria-pressed=true] { color: var(--link); background: var(--vscode-toolbar-activeBackground, #8882) }
+.wf-title { flex: 1; justify-content: flex-start; text-align: left; padding: 3px 4px }
+.wf-title .name { font-weight: 600 }
+.wf-title:hover .name, .wf-link:hover .name { text-decoration: underline }
+.wf-doc, .wf-note, .wf-bases { font-size: .92em; color: var(--muted); margin: 6px 4px; overflow-wrap: anywhere }
+.wf-note { margin: 4px 4px 8px }
+.wf-bases, .wf-targets { flex-wrap: wrap }
+.wf-bases { padding-top: 2px }
+.wf-heading { font-size: .92em; margin: 14px 3px 4px; font-weight: 500; color: var(--muted) }
+.wf-method { border-top: 1px solid var(--border) }
+.wf-method-toggle { gap: 5px; flex: 1; text-align: left; padding: 6px 3px }
+.wf-method-toggle:hover { background: var(--vscode-list-hoverBackground, #8882) }
+.wf-method-toggle .number { display: inline }
+.wf-diagram, .wf-arm {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 18px; position: relative;
+}
+.wf-diagram { padding: 8px 0 14px; --parallel: no; isolation: isolate }
+.wf-wires {
+  position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  fill: none; stroke: var(--wf-line); stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.2
+}
+.wf-wires .repeat { stroke: var(--link); stroke-dasharray: 4 3 }
+.wf-wires .escape { stroke: var(--link) }
+.wf-wires .arrowhead { stroke-width: 1.4 }
+.wf-start, .wf-end {
+  padding: 5px 10px; max-width: calc(100% - 14px); min-width: 0;
+  font-size: .93em; gap: 6px; text-align: left; line-height: 1.45;
+  background: var(--wf-fill); border: 1px solid var(--line); border-radius: 14px
+}
+.wf-start .icon { color: var(--link); width: 14px }
+.wf-start:hover { border-color: var(--accent) }
+.wf-signature { font-family: var(--mono); overflow-wrap: anywhere }
+.wf-end .icon { color: var(--wf-good) }
+.wf-step {
+  --mark: var(--link); width: min(290px, calc(100% - 16px)); min-width: 0;
+  background: var(--wf-fill); border-radius: 4px; border: 1px solid var(--border);
+  border-left: 2px solid var(--mark); scroll-margin: 45px 12px 12px
+}
+.wf-step[data-kind=branch], .wf-step[data-kind=guard], .wf-step[data-kind=loop] { --mark: var(--wf-warn) }
+.wf-step[data-kind=return], .wf-step[data-kind=yield] { --mark: var(--wf-good) }
+.wf-step[data-kind=call], .wf-step[data-kind=define] { --mark: var(--wf-call) }
+.wf-step[data-kind=raise], .wf-step[data-kind=unknown] { --mark: var(--wf-stop) }
+.wf-step[aria-current=step] {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent)
+}
+.wf-jump { flex-direction: column; width: 100%; text-align: left; align-items: stretch; padding: 5px 8px 6px; gap: 2px }
+.wf-jump:hover { background: var(--vscode-list-hoverBackground, #8882) }
+.wf-label { color: var(--mark); font-size: .9em; font-weight: 500 }
+.wf-label .icon { width: 14px; height: 14px }
+.wf-line { color: var(--muted); font-size: .93em; font-variant-numeric: tabular-nums; font-weight: 400 }
+.wf-code { font: .95em/1.45 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap }
+.wf-targets { margin: 0 8px 5px; column-gap: 9px }
+.wf-link { max-width: 100%; color: var(--link); gap: 3px; font-size: .95em }
+.wf-link .icon { width: 12px; height: 12px }
+.wf-fork { --parallel: no; display: flex; flex-direction: column; gap: 20px; width: 100%; padding: 0 16px; position: relative }
+.wf-arm { min-width: 0; width: 100%; container-type: inline-size }
+.wf-lane-head {
+  display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; max-width: 100%;
+  scroll-margin: 45px 12px 12px
+}
+.wf-lane-head[aria-current=step] { outline: 1px solid var(--accent) }
+.wf-lane-line { font-size: .84em; color: var(--muted); padding: 3px }
+.wf-lane-line:hover { text-decoration: underline; color: var(--link) }
+.wf-badge {
+  display: flex; align-items: center; justify-content: center; gap: 3px; max-width: 100%;
+  padding: 2px 6px; font-size: .91em; color: var(--text); text-align: left; overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line); background: var(--bg)
+}
+.wf-badge .icon { width: 13px; height: 13px }
+button.wf-badge:hover { color: var(--link) }
+.wf-badge .wf-fold-count { color: var(--muted); font-size: .92em; flex: none }
+.wf-join { width: 6px; height: 6px; background: var(--wf-line); border-radius: 50% }
+.wf-fork .wf-fork .wf-fork { padding-inline: 7px }
+.wf-fork .wf-fork .wf-fork .wf-fork { padding-inline: 3px }
+/* Decide at each fork. A nested decision may have much less room than its parent. */
+@container (min-width: 470px) {
+  .wf-diagram { padding: 16px 16px 24px; gap: 24px }
+  .wf-arm { gap: 24px }
+  .wf-badge { max-width: 270px }
+  .wf-start { max-width: min(380px, 100%) }
+  .wf-method-toggle, .wf-heading { font-size: 1em }
+}
+@container (min-width: 366px) {
+  .wf-fork[data-count="2"], .wf-fork[data-count="1"] { --parallel: yes; flex-direction: row; gap: 24px; padding-inline: 6px }
+}
+@container (min-width: 610px) {
+  .wf-fork[data-count="3"] { --parallel: yes; flex-direction: row; gap: 24px; padding-inline: 6px }
+}
+@container (min-width: 800px) {
+  .wf-fork[data-count="4"] { --parallel: yes; flex-direction: row; gap: 24px; padding-inline: 6px }
+}
+@media (max-width: 230px) {
+  .workflow-view { padding-inline: 5px }
+  .wf-fork { padding-inline: 11px }
+  .wf-tools { gap: 0 }
+  .wf-tools .tool { width: 20px }
+  .wf-step { width: calc(100% - 10px) }
+  .wf-jump { padding: 5px }
+  .wf-title { padding-inline: 0 }
+  .wf-code { font-size: .9em }
+}
+@media (max-width: 180px) {
+  .bar { flex-wrap: wrap }
+  .modes { flex-wrap: wrap }
+}
+@media (forced-colors: active) {
+  .wf-step[aria-current=step] { outline: 2px solid Highlight }
+  .wf-wires { stroke: CanvasText }
+}

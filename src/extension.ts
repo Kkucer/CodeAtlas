@@ -1,15 +1,60 @@
 import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
-import { hover, jumpCommand } from './hover'
+import { hover, jumpCommand, workflowCommand } from './hover'
 import { Position } from './model'
 import { Workspace } from './workspace'
+import { WorkflowBuilder, workflowOwner } from './workflow'
+import type { Project } from './project'
 
 const viewId = 'codeAtlas.graph'
-class Sidebar implements vscode.WebviewViewProvider {
-  private view?: vscode.WebviewView
+type Request = { mode: 'local' | 'workflow'; id?: string }
+
+class Surface {
+  ready = false
+  request?: Request
+  project?: Project
+  ticket = 0
+  workflowId?: string
+  private positions: Position[] = []
+
+  constructor(readonly view: vscode.WebviewView | vscode.WebviewPanel) {}
+
+  workflow(project: Project, id: string, sequence: number) {
+    const builder = new WorkflowBuilder(project)
+    const data = builder.build(id)
+    this.workflowId = data?.id
+    this.positions = builder.positions
+    if ('reveal' in this.view && data) this.view.title = '流程 · ' + data.name
+    void this.view.webview.postMessage({ type: 'workflow', data, sequence, ticket: ++this.ticket })
+  }
+
+  update(project: Project) {
+    if (this.project === project) return false
+    this.workflowId = undefined
+    this.positions = []
+    this.project = project
+    return true
+  }
+
+  choices() {
+    return this.positions.map((pos, index) => {
+      const file = this.project!.files.get(pos.uri)!
+      const label = file.text.slice(pos.from,pos.to).trim().replace(/\s+/g, ' ').slice(0,150)
+      return { label: label || '…', description: file.path + ':' + pos.line, index, from:pos.from }
+    }).sort((a,b) => a.from - b.from)
+  }
+
+  position(ticket: number, index: number) {
+    if (ticket === this.ticket && Number.isSafeInteger(index)) return this.positions[index]
+  }
+}
+
+class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
+  private sidebar?: Surface
+  private panel?: Surface
   private editor?: vscode.TextEditor
-  private ready = false
-  private local = false
+  private pending?: Request
+
   constructor(private workspace: Workspace, private base: vscode.Uri) {
     this.setEditor(vscode.window.activeTextEditor)
   }
@@ -18,29 +63,87 @@ class Sidebar implements vscode.WebviewViewProvider {
     if (editor?.document.languageId !== 'python') return
     if (this.editor?.document !== editor.document) this.workspace.ensure(editor.document)
     this.editor = editor
-    this.render(false)
+    this.render()
   }
 
-  async showLocal() {
-    this.local = true
+  async show(mode: Request['mode'] | 'panel', id?: string) {
+    const doc = this.editor?.document
+    if (doc && !doc.isClosed) this.workspace.ensure(doc)
+    const project = this.workspace.project
+    if (id && !project.symbols.has(id)) return
+    if (!id && doc && this.editor && !doc.isClosed) {
+      const hit = project.hit(doc.uri.toString(), doc.offsetAt(this.editor.selection.active))
+      if (mode === 'local' || hit?.symbol.kind === 'class' || hit?.symbol.kind === 'function') id = hit?.symbol.id
+    }
+    if (mode === 'panel') {
+      const active = doc && !doc.isClosed && this.editor ? project.current(doc.uri.toString(),
+        doc.offsetAt(this.editor.selection.active)) : undefined
+      const owner = workflowOwner(id ? project.symbols.get(id) : active)
+      if (owner) this.openPanel(owner.id)
+      else void vscode.window.showInformationMessage('请先打开 Python 文件，或在侧边栏选择一个函数或类。')
+      return
+    }
+    this.pending = { mode, id }
     await vscode.commands.executeCommand(viewId + '.focus')
-    this.render(true)
+    this.render()
   }
 
-  render(full = true) {
-    if (!this.view?.visible || !this.ready) return
+  private openPanel(id: string) {
+    if (this.panel && 'reveal' in this.panel.view) {
+      this.panel.request = {mode: 'workflow', id}
+      this.panel.view.reveal(undefined, false)
+      this.render()
+      return
+    }
+    const panel = vscode.window.createWebviewPanel('codeAtlas.workflow', '工作流程', vscode.ViewColumn.Beside, {
+      enableScripts: true, retainContextWhenHidden: true
+    })
+    this.panel = this.connect(panel)
+    this.panel.request = { mode: 'workflow', id }
+  }
+
+  render() {
     const { project } = this.workspace
     const editor = this.editor
     const doc = editor?.document
-    const offset = editor && doc && !doc.isClosed ? doc.offsetAt(editor.selection.active) : 0
-    const uri = doc?.uri.toString() || ''
+    const offset = editor && doc && !doc.isClosed ? doc.offsetAt(editor.selection.start) : 0
+    const uri = doc && !doc.isClosed ? doc.uri.toString() : ''
     const current = project.current(uri, offset)?.id
-    const focus = this.local ? project.hit(uri, offset)?.symbol.id || current : undefined
-    void this.view.webview.postMessage({
-      type: 'update', graph: full ? project.graph() : undefined,
-      current, focus, local: this.local, status: this.workspace.status()
-    })
-    this.local = false
+    for (const surface of [this.sidebar, this.panel]) {
+      if (!surface?.view.visible || !surface.ready) continue
+      const request = surface === this.sidebar ? this.pending : surface.request
+      const changed = surface.update(project)
+      void surface.view.webview.postMessage({
+        type: 'update', graph: changed ? project.graph() : undefined,
+        current, focus: request?.id, local: request?.mode === 'local', workflow: request?.mode === 'workflow',
+        cursor: uri && doc && !doc.isClosed ? { uri, offset, line: doc.positionAt(offset).line + 1 } : undefined,
+        status: this.workspace.status()
+      })
+      if (surface === this.sidebar) this.pending = undefined
+      else surface.request = undefined
+    }
+  }
+
+  async chooseStep(id?: string, index?: number) {
+    const surface = [this.panel, this.sidebar].find(s => s?.view.visible && s.workflowId && (!id || id === s.workflowId))
+    if (!surface) {
+      if (!id) void vscode.window.showInformationMessage('请先在 CodeAtlas 中打开工作流程。')
+      return
+    }
+    const ticket = surface.ticket
+    if (index === undefined) {
+      const picked = await vscode.window.showQuickPick(surface.choices(), {
+        placeHolder: '输入代码或行号，跳到对应的流程步骤', matchOnDescription: true
+      })
+      if (!picked) return
+      index = picked.index
+    }
+    return this.jumpStep(surface, ticket, index)
+  }
+
+  private jumpStep(surface: Surface, ticket: number, index: number) {
+    const pos = surface.position(ticket, index)
+    if (pos && surface.project === this.workspace.project) return this.jump(pos)
   }
 
   async jump(pos: Position) {
@@ -54,15 +157,21 @@ class Sidebar implements vscode.WebviewViewProvider {
         return
       }
       const selection = new vscode.Range(doc.positionAt(pos.from), doc.positionAt(pos.to))
-      await vscode.window.showTextDocument(doc, { selection, preview: true, preserveFocus: false })
+      await vscode.window.showTextDocument(doc, {
+        selection, preview: true, preserveFocus: false, viewColumn: this.editor?.viewColumn
+      })
     } catch {
       void vscode.window.showWarningMessage('无法打开这个位置，请刷新 CodeAtlas。')
     }
   }
 
   resolveWebviewView(view: vscode.WebviewView) {
-    this.view = view
-    this.ready = false
+    this.sidebar = this.connect(view)
+  }
+
+  private connect(view: vscode.WebviewView | vscode.WebviewPanel) {
+    const surface = new Surface(view)
+    const panel = 'reveal' in view
     const webview = view.webview
     const dir = vscode.Uri.joinPath(this.base, 'media')
     webview.options = { enableScripts: true, localResourceRoots: [dir] }
@@ -70,19 +179,31 @@ class Sidebar implements vscode.WebviewViewProvider {
     const nonce = randomBytes(16).toString('hex')
     const listeners = [
       webview.onDidReceiveMessage(msg => {
+        const project = this.workspace.project
         if (msg?.type === 'ready') {
-          this.ready = true
+          surface.ready = true
+          surface.project = undefined // A restored webview needs an initial graph even if the index is unchanged.
           this.render()
         } else if (msg?.type === 'jump' && typeof msg.id === 'string') {
-          const s = this.workspace.project.symbols.get(msg.id)
+          const s = project.symbols.get(msg.id)
           if (s) void this.jump(s)
+        } else if (msg?.type === 'workflow' && typeof msg.id === 'string' && Number.isSafeInteger(msg.sequence)) {
+          surface.workflow(project, msg.id, msg.sequence)
+        } else if (msg?.type === 'leaveWorkflow') {
+          surface.workflowId = undefined
+        } else if (msg?.type === 'step') {
+          void this.jumpStep(surface, msg.ticket, msg.index)
+        } else if (msg?.type === 'expand' && typeof msg.id === 'string') {
+          const owner = workflowOwner(project.symbols.get(msg.id))
+          if (owner) this.openPanel(owner.id)
         } else if (msg?.type === 'refresh') void this.workspace.refresh()
       }),
-      view.onDidChangeVisibility(() => this.render())
+      panel ? view.onDidChangeViewState(() => this.render()) : view.onDidChangeVisibility(() => this.render())
     ]
     view.onDidDispose(() => {
       listeners.forEach(l => l.dispose())
-      if (this.view === view) this.view = undefined
+      if (this.sidebar === surface) this.sidebar = undefined
+      if (this.panel === surface) this.panel = undefined
     })
     webview.html = `<!doctype html>
 <html lang="zh-CN"><head>
@@ -90,16 +211,23 @@ class Sidebar implements vscode.WebviewViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${asset('graph.css')}">
+<link rel="stylesheet" href="${asset('workflow.css')}">
 <title>Python 架构</title></head>
-<body><main id="app"></main>
+<body data-panel="${panel}"><main id="app"></main>
+<script nonce="${nonce}" src="${asset('workflow.js')}"></script>
 <script nonce="${nonce}" src="${asset('graph.js')}"></script></body></html>`
+    return surface
+  }
+
+  dispose() {
+    if (this.panel && 'reveal' in this.panel.view) this.panel.view.dispose()
   }
 }
 
 export function activate(context: vscode.ExtensionContext) {
   const workspace = new Workspace()
   const sidebar = new Sidebar(workspace, context.extensionUri)
-  context.subscriptions.push(workspace,
+  context.subscriptions.push(workspace, sidebar,
     vscode.window.registerWebviewViewProvider(viewId, sidebar),
     workspace.onChange(() => sidebar.render()),
     vscode.window.onDidChangeActiveTextEditor(editor => sidebar.setEditor(editor)),
@@ -107,7 +235,11 @@ export function activate(context: vscode.ExtensionContext) {
       if (e.textEditor === vscode.window.activeTextEditor) sidebar.setEditor(e.textEditor)
     }),
     vscode.commands.registerCommand('codeAtlas.refresh', () => workspace.refresh()),
-    vscode.commands.registerCommand('codeAtlas.local', () => sidebar.showLocal()),
+    vscode.commands.registerCommand('codeAtlas.local', () => sidebar.show('local')),
+    vscode.commands.registerCommand('codeAtlas.workflowStep', (id, index) =>
+      sidebar.chooseStep(typeof id === 'string' ? id : undefined, typeof index === 'number' ? index : undefined)),
+    vscode.commands.registerCommand('codeAtlas.workflowPanel', id => sidebar.show('panel', typeof id === 'string' ? id : undefined)),
+    vscode.commands.registerCommand(workflowCommand, id => sidebar.show('workflow', typeof id === 'string' ? id : undefined)),
     vscode.commands.registerCommand(jumpCommand, (id: string, uri: string, offset: number) => {
       const s = workspace.project.symbols.get(id)
       if (!s || typeof offset !== 'number') return

@@ -1,8 +1,8 @@
 {
   "name": "codeatlas-python",
   "displayName": "CodeAtlas · Python 代码地图",
-  "description": "中文悬停说明与实时 Python 项目架构图，追踪调用、继承和变量引用。",
-  "version": "0.1.0",
+  "description": "中文悬停说明、实时 Python 架构图和函数与类的交互式工作流程图。",
+  "version": "0.2.0",
   "publisher": "codeatlas-local",
   "private": true,
   "engines": {
@@ -52,6 +52,23 @@
         "title": "查看当前位置的依赖",
         "category": "CodeAtlas",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "codeAtlas.workflow",
+        "title": "查看函数或类的工作流程",
+        "category": "CodeAtlas",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "codeAtlas.workflowPanel",
+        "title": "在编辑区展开工作流程",
+        "category": "CodeAtlas",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "codeAtlas.workflowStep",
+        "title": "搜索并跳转到流程步骤",
+        "category": "CodeAtlas"
       }
     ],
     "menus": {
@@ -67,6 +84,11 @@
           "command": "codeAtlas.local",
           "when": "editorLangId == python",
           "group": "navigation@20"
+        },
+        {
+          "command": "codeAtlas.workflow",
+          "when": "editorLangId == python",
+          "group": "navigation@21"
         }
       ]
     },
@@ -89,12 +111,12 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit && node --check media/graph.js",
+    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
     "vscode:prepublish": "npm run check && npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "package": "vsce package --no-dependencies --githubBranch main --skip-license",
-    "test:ui": "node --import tsx test/ui.ts",
+    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts",
     "test:host": "npm run build && node test/run-vscode.cjs",
     "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
   },

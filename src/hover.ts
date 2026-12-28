@@ -3,6 +3,7 @@ import { label, Position } from './model'
 import { describeType, parameters, purpose } from './explain'
 import { Project } from './project'
 
+export const workflowCommand = 'codeAtlas.workflow'
 export const jumpCommand = 'codeAtlas.jump'
 
 export function hover(project: Project, document: vscode.TextDocument, position: vscode.Position) {
@@ -20,7 +21,7 @@ export function hover(project: Project, document: vscode.TextDocument, position:
   }
   const s = hit.symbol
   const md = new vscode.MarkdownString()
-  md.isTrusted = { enabledCommands: [jumpCommand] }
+  md.isTrusted = { enabledCommands: [jumpCommand, workflowCommand] }
   const line = (name: string, value: string) => {
     md.appendMarkdown('\n\n**' + name + '**　').appendText(value)
   }
@@ -52,6 +53,10 @@ export function hover(project: Project, document: vscode.TextDocument, position:
   }
   md.appendMarkdown('\n\n---\n\n**定义**　')
   link(s, project.files.get(s.uri)!.path + ':' + s.line)
+  if (s.kind === 'function' || s.kind === 'class') {
+    const args = encodeURIComponent(JSON.stringify([s.id]))
+    md.appendMarkdown('　[查看工作流程](command:' + workflowCommand + '?' + args + ')')
+  }
   const refs = project.references.get(s.id) || []
   if (refs.length) {
     md.appendMarkdown('\n\n**相关位置 · ' + refs.length + '**')
