@@ -7,7 +7,7 @@
   --link: var(--vscode-textLink-foreground, #61b5ff);
   --line: var(--vscode-tree-indentGuidesStroke, #585858);
   --border: var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, #80808040));
-  --mono: var(--vscode-editor-font-family, monospace);
+  --mono: var(--vscode-editor-font-family, "SFMono-Regular", Menlo, Consolas, monospace);
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -99,7 +99,7 @@ footer { border-top: 1px solid var(--border); padding: 5px 12px; color: var(--mu
 .empty .icon { width: 34px; height: 34px; margin: 0 auto 14px; display: block; stroke-width: .8 }
 .empty strong { color: var(--text); font-weight: 500 }
 .empty p { margin-top: 6px }
-.more { color: var(--link); padding: 8px }
+button.more { color: var(--link); padding: 8px }
 @media (max-width: 230px) {
   .bar { padding-inline: 3px; gap: 0 }
   .branch { margin-left: 6px; padding-left: 3px }

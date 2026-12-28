@@ -1,13 +1,14 @@
 import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
 import { hover, jumpCommand, workflowCommand } from './hover'
-import { Position } from './model'
+import { Position, testable } from './model'
 import { Workspace } from './workspace'
 import { WorkflowBuilder, workflowOwner } from './workflow'
 import type { Project } from './project'
+import { TestController, testingCommand } from './testing/controller'
 
 const viewId = 'codeAtlas.graph'
-type Request = { mode: 'local' | 'workflow'; id?: string }
+type Request = { mode: 'local' | 'workflow' | 'testing'; id?: string }
 
 class Surface {
   ready = false
@@ -17,7 +18,7 @@ class Surface {
   workflowId?: string
   private positions: Position[] = []
 
-  constructor(readonly view: vscode.WebviewView | vscode.WebviewPanel) {}
+  constructor(readonly view: vscode.WebviewView | vscode.WebviewPanel) { }
 
   workflow(project: Project, id: string, sequence: number) {
     const builder = new WorkflowBuilder(project)
@@ -39,9 +40,9 @@ class Surface {
   choices() {
     return this.positions.map((pos, index) => {
       const file = this.project!.files.get(pos.uri)!
-      const label = file.text.slice(pos.from,pos.to).trim().replace(/\s+/g, ' ').slice(0,150)
-      return { label: label || '…', description: file.path + ':' + pos.line, index, from:pos.from }
-    }).sort((a,b) => a.from - b.from)
+      const label = file.text.slice(pos.from, pos.to).trim().replace(/\s+/g, ' ').slice(0, 150)
+      return { label: label || '…', description: file.path + ':' + pos.line, index, from: pos.from }
+    }).sort((a, b) => a.from - b.from)
   }
 
   position(ticket: number, index: number) {
@@ -55,7 +56,16 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private editor?: vscode.TextEditor
   private pending?: Request
 
-  constructor(private workspace: Workspace, private base: vscode.Uri) {
+  private readonly tests: TestController
+  private readonly base: vscode.Uri
+  constructor(private workspace: Workspace, context: vscode.ExtensionContext) {
+    this.base = context.extensionUri
+    this.tests = new TestController(context, workspace, vscode, message => {
+      for (const surface of [this.sidebar, this.panel]) {
+        if (surface?.ready) void surface.view.webview.postMessage(message)
+      }
+    }, pos => this.jump(pos))
+    context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => this.tests.refreshTrust()))
     this.setEditor(vscode.window.activeTextEditor)
   }
 
@@ -66,7 +76,7 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     this.render()
   }
 
-  async show(mode: Request['mode'] | 'panel', id?: string) {
+  async show(mode: Request['mode'] | 'panel' | 'testingPanel', id?: string) {
     const doc = this.editor?.document
     if (doc && !doc.isClosed) this.workspace.ensure(doc)
     const project = this.workspace.project
@@ -74,6 +84,13 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     if (!id && doc && this.editor && !doc.isClosed) {
       const hit = project.hit(doc.uri.toString(), doc.offsetAt(this.editor.selection.active))
       if (mode === 'local' || hit?.symbol.kind === 'class' || hit?.symbol.kind === 'function') id = hit?.symbol.id
+    }
+    if (mode === 'testingPanel') {
+      const target = id ? project.symbols.get(id) : doc && !doc.isClosed && this.editor
+        ? project.current(doc.uri.toString(), doc.offsetAt(this.editor.selection.active)) : undefined
+      if (target && testable(target)) this.openPanel(target.id, 'testing')
+      else void vscode.window.showInformationMessage('请将光标放在需要测试的函数或方法内。')
+      return
     }
     if (mode === 'panel') {
       const active = doc && !doc.isClosed && this.editor ? project.current(doc.uri.toString(),
@@ -88,18 +105,33 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     this.render()
   }
 
-  private openPanel(id: string) {
+  async runTests(id?: string) {
+    const doc = this.editor?.document
+    if (doc && !doc.isClosed) this.workspace.ensure(doc)
+    const project = this.workspace.project
+    const s = id ? project.symbols.get(id) : doc && this.editor && !doc.isClosed ?
+      project.current(doc.uri.toString(), doc.offsetAt(this.editor.selection.active)) : undefined
+    if (!s || !testable(s)) {
+      void vscode.window.showInformationMessage('请将光标放在需要测试的函数或方法内。')
+      return
+    }
+    await this.show('testing', s.id)
+    try { return await this.tests.runById(s.id) }
+    catch (e) { void vscode.window.showWarningMessage(e instanceof Error ? e.message : '测试运行失败。') }
+  }
+
+  private openPanel(id: string, mode: 'testing' | 'workflow' = 'workflow') {
     if (this.panel && 'reveal' in this.panel.view) {
-      this.panel.request = {mode: 'workflow', id}
+      this.panel.request = { mode, id }
       this.panel.view.reveal(undefined, false)
       this.render()
       return
     }
-    const panel = vscode.window.createWebviewPanel('codeAtlas.workflow', '工作流程', vscode.ViewColumn.Beside, {
+    const panel = vscode.window.createWebviewPanel('codeAtlas.workflow', mode === 'testing' ? '函数测试' : '工作流程', vscode.ViewColumn.Beside, {
       enableScripts: true, retainContextWhenHidden: true
     })
     this.panel = this.connect(panel)
-    this.panel.request = { mode: 'workflow', id }
+    this.panel.request = { mode, id }
   }
 
   render() {
@@ -115,7 +147,7 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
       const changed = surface.update(project)
       void surface.view.webview.postMessage({
         type: 'update', graph: changed ? project.graph() : undefined,
-        current, focus: request?.id, local: request?.mode === 'local', workflow: request?.mode === 'workflow',
+        current, focus: request?.id, local: request?.mode === 'local', workflow: request?.mode === 'workflow', testing: request?.mode === 'testing',
         cursor: uri && doc && !doc.isClosed ? { uri, offset, line: doc.positionAt(offset).line + 1 } : undefined,
         status: this.workspace.status()
       })
@@ -189,6 +221,14 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
           if (s) void this.jump(s)
         } else if (msg?.type === 'workflow' && typeof msg.id === 'string' && Number.isSafeInteger(msg.sequence)) {
           surface.workflow(project, msg.id, msg.sequence)
+        } else if (msg?.type === 'testing' && typeof msg.id === 'string') {
+          const s = project.symbols.get(msg.id)
+          if (!s || !testable(s)) return
+          if (msg.action === 'expand') this.openPanel(s.id, 'testing')
+          else {
+            if (panel && msg.action === 'open') view.title = '测试 · ' + (s.parent?.kind === 'class' ? s.parent.name + '.' : '') + s.name
+            void this.tests.handle(msg)
+          }
         } else if (msg?.type === 'leaveWorkflow') {
           surface.workflowId = undefined
         } else if (msg?.type === 'step') {
@@ -212,21 +252,24 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${asset('graph.css')}">
 <link rel="stylesheet" href="${asset('workflow.css')}">
+<link rel="stylesheet" href="${asset('testing.css')}">
 <title>Python 架构</title></head>
 <body data-panel="${panel}"><main id="app"></main>
 <script nonce="${nonce}" src="${asset('workflow.js')}"></script>
+<script nonce="${nonce}" src="${asset('testing.js')}"></script>
 <script nonce="${nonce}" src="${asset('graph.js')}"></script></body></html>`
     return surface
   }
 
   dispose() {
+    this.tests.dispose()
     if (this.panel && 'reveal' in this.panel.view) this.panel.view.dispose()
   }
 }
 
 export function activate(context: vscode.ExtensionContext) {
   const workspace = new Workspace()
-  const sidebar = new Sidebar(workspace, context.extensionUri)
+  const sidebar = new Sidebar(workspace, context)
   context.subscriptions.push(workspace, sidebar,
     vscode.window.registerWebviewViewProvider(viewId, sidebar),
     workspace.onChange(() => sidebar.render()),
@@ -234,6 +277,9 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.onDidChangeTextEditorSelection(e => {
       if (e.textEditor === vscode.window.activeTextEditor) sidebar.setEditor(e.textEditor)
     }),
+    vscode.commands.registerCommand(testingCommand, id => sidebar.show('testing', typeof id === 'string' ? id : undefined)),
+    vscode.commands.registerCommand('codeAtlas.testingPanel', id => sidebar.show('testingPanel', typeof id === 'string' ? id : undefined)),
+    vscode.commands.registerCommand('codeAtlas.runTests', id => sidebar.runTests(typeof id === 'string' ? id : undefined)),
     vscode.commands.registerCommand('codeAtlas.refresh', () => workspace.refresh()),
     vscode.commands.registerCommand('codeAtlas.local', () => sidebar.show('local')),
     vscode.commands.registerCommand('codeAtlas.workflowStep', (id, index) =>
@@ -245,7 +291,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (!s || typeof offset !== 'number') return
       const hit = workspace.project.hit(uri, offset)
       if (hit?.from === offset && (hit.symbol === s || hit.symbol.parent === s ||
-          (hit.symbol.parent?.name === '__init__' && hit.symbol.parent.parent === s))) return sidebar.jump(hit)
+        (hit.symbol.parent?.name === '__init__' && hit.symbol.parent.parent === s))) return sidebar.jump(hit)
     }),
     vscode.languages.registerHoverProvider({ language: 'python' }, {
       provideHover(doc, pos) {

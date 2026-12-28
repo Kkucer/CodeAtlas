@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { label, Position } from './model'
+import { label, Position, testable } from './model'
 import { describeType, parameters, purpose } from './explain'
 import { Project } from './project'
 
@@ -21,7 +21,7 @@ export function hover(project: Project, document: vscode.TextDocument, position:
   }
   const s = hit.symbol
   const md = new vscode.MarkdownString()
-  md.isTrusted = { enabledCommands: [jumpCommand, workflowCommand] }
+  md.isTrusted = { enabledCommands: [jumpCommand, workflowCommand, 'codeAtlas.testing'] }
   const line = (name: string, value: string) => {
     md.appendMarkdown('\n\n**' + name + '**　').appendText(value)
   }
@@ -56,6 +56,7 @@ export function hover(project: Project, document: vscode.TextDocument, position:
   if (s.kind === 'function' || s.kind === 'class') {
     const args = encodeURIComponent(JSON.stringify([s.id]))
     md.appendMarkdown('　[查看工作流程](command:' + workflowCommand + '?' + args + ')')
+    if (testable(s)) md.appendMarkdown('　[生成测试](command:codeAtlas.testing?' + args + ')')
   }
   const refs = project.references.get(s.id) || []
   if (refs.length) {

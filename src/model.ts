@@ -14,6 +14,7 @@ export interface SymbolInfo extends Position {
   bounds: Span
   doc?: string
   signature?: string
+  binding?: 'static' | 'class' | 'property'
   annotation?: string
   value?: string
   iterable?: Expr
@@ -71,10 +72,15 @@ export interface GraphNode {
   name: string
   kind: Kind
   detail: string
+  testable?: boolean
   file: string
   line: number
 }
 export interface Graph { nodes: GraphNode[]; edges: Edge[] }
+export function testable(s: SymbolInfo) {
+  return s.kind === 'function' && s.binding !== 'property' && (s.parent?.kind === 'module' ||
+    (s.parent?.kind === 'class' && s.parent.parent?.kind === 'module' && !['__init__','__new__'].includes(s.name)))
+}
 export const kindLabel: Record<Kind, string> = {
   module: '模块', class: '类', function: '函数', field: '属性', variable: '变量', parameter: '参数'
 }

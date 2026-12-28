@@ -1,8 +1,8 @@
 {
   "name": "codeatlas-python",
   "displayName": "CodeAtlas · Python 代码地图",
-  "description": "中文悬停说明、实时 Python 架构图和函数与类的交互式工作流程图。",
-  "version": "0.2.0",
+  "description": "查看 Python 中文悬停说明、架构和流程图，自动生成单元测试与边界用例，逐项对比结果。",
+  "version": "0.3.0",
   "publisher": "codeatlas-local",
   "private": true,
   "engines": {
@@ -10,7 +10,8 @@
   },
   "categories": [
     "Visualization",
-    "Programming Languages"
+    "Programming Languages",
+    "Testing"
   ],
   "activationEvents": [
     "onLanguage:python"
@@ -18,7 +19,11 @@
   "main": "./dist/extension.js",
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "受限模式支持本地静态分析和用例编辑。运行 Python 与请求 AI 需要受信任的工作区。",
+      "restrictedConfigurations": [
+        "codeAtlas.pythonPath"
+      ]
     }
   },
   "contributes": {
@@ -69,6 +74,24 @@
         "command": "codeAtlas.workflowStep",
         "title": "搜索并跳转到流程步骤",
         "category": "CodeAtlas"
+      },
+      {
+        "command": "codeAtlas.testing",
+        "title": "打开函数测试",
+        "category": "CodeAtlas",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "codeAtlas.testingPanel",
+        "title": "在编辑区展开函数测试",
+        "category": "CodeAtlas",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "codeAtlas.runTests",
+        "title": "运行当前函数的测试",
+        "category": "CodeAtlas",
+        "enablement": "isWorkspaceTrusted && editorLangId == python"
       }
     ],
     "menus": {
@@ -89,6 +112,11 @@
           "command": "codeAtlas.workflow",
           "when": "editorLangId == python",
           "group": "navigation@21"
+        },
+        {
+          "command": "codeAtlas.testing",
+          "when": "editorLangId == python",
+          "group": "navigation@22"
         }
       ]
     },
@@ -106,17 +134,36 @@
           "type": "boolean",
           "default": true,
           "description": "显示中文悬停说明。"
+        },
+        "codeAtlas.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "测试所用 Python 3.9+ 可执行文件路径，不含命令行参数。默认优先使用项目 .venv，然后使用系统 Python。"
+        },
+        "codeAtlas.testShowLocals": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "在本地执行路径中显示数字、布尔值和容器长度的变化。不会持久化或发送给 AI。"
+        },
+        "codeAtlas.testTimeout": {
+          "type": "integer",
+          "default": 5000,
+          "minimum": 500,
+          "maximum": 60000,
+          "description": "单个用例的最长运行时间，单位为毫秒。"
         }
       }
     }
   },
   "scripts": {
-    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js",
+    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
     "vscode:prepublish": "npm run check && npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "package": "vsce package --no-dependencies --githubBranch main --skip-license",
-    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts",
+    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts",
     "test:host": "npm run build && node test/run-vscode.cjs",
     "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
   },

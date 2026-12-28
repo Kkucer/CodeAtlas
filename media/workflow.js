@@ -93,6 +93,7 @@ class WorkflowView {
     }
     this.toolbar(node)
     const info = this.data
+    if (this.observed) this.testHeader()
     if (info.incomplete) body.append(el('p', 'wf-note', '部分语句尚未写完，当前只显示可识别的路径。'))
     if (info.kind === 'class') this.classView(info)
     else {
@@ -102,6 +103,61 @@ class WorkflowView {
     this.summary = '静态流程　' + (info.kind === 'class'
       ? info.sections.filter(s => s.category !== 'class').length + ' 个方法'
       : this.targets.length + ' 个步骤')
+    if (this.observed?.id === node.id) this.markTrace(this.observed.report)
+  }
+
+  testHeader() {
+    const {id,name,top,report} = this.observed
+    const banner = el('div','wf-test')
+    const back = button('返回测试用例','back',()=>{
+      switchMode('testing',id)
+      viewport.scrollTop = top
+    },'wf-link')
+    back.append(el('span','','返回测试'))
+    const state = {pass:'通过',fail:'失败',observed:'待确认',error:'错误'}[report.status]
+    banner.append(back,el('span','wf-case',name+' · '+state))
+    if (id === this.id) {
+      const sample = testing.data?.samples[this.observed.index]
+      if (sample) {
+        const brief = value => {
+          const text = JSON.stringify(value) ?? '不存在'
+          return text.length>65 ? text.slice(0,64)+'…' : text
+        }
+        const input = sample.args.map(brief).concat(Object.entries(sample.kwargs || {}).map(([k,v])=>k+'='+brief(v)))
+        const call = this.data.name+'('+input.join(', ')+')'
+        banner.append(el('code','wf-checked-call',call.length>90?call.slice(0,89)+'…':call))
+        const first = report.differences?.[0]
+        if (first) banner.append(el('code','wf-mismatch',first.path+'　预期 '+brief(first.expected)+'，实际 '+brief(first.actual)))
+      }
+      const note = (report.truncated?'只标记最近 80 步。':'')+'按行标记执行顺序，同一行内的分支无法区分。'
+      banner.append(el('div','wf-note',note))
+    }
+    body.append(banner)
+  }
+
+  markTrace(report) {
+    // A Python line event can correspond to several statements or both arms of a ternary.
+    // Annotate the line just once, without inferring which of those expressions ran.
+    const visits = new Map()
+    for (const [i,line] of report.trace.entries()) {
+      const entry = visits.get(line) || {order:i+1,count:0}
+      entry.count++
+      entry.changes = report.changes?.[i]
+      visits.set(line,entry)
+    }
+    for (const {node,step} of this.targets) {
+      const visit = visits.get(step.line)
+      if (!visit || step.uri !== testing.data?.target.uri) continue
+      visits.delete(step.line)
+      node.classList.add('wf-executed')
+      const mark = el('span','wf-visit','第 '+visit.order+' 步'+(visit.count>1?' · 共 '+visit.count+' 次':''))
+      const jump = node.querySelector('.wf-jump')
+      if (jump) {
+        jump.querySelector('.wf-label .spacer').after(mark)
+        if (visit.changes?.length) jump.append(el('code','wf-changes',visit.changes.join('　')))
+      } else node.append(mark)
+    }
+    this.summary = '执行记录　'+(report.truncated?'最近 ':'')+report.trace.length+' 步'
   }
 
   toolbar(node) {

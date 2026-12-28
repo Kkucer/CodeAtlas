@@ -1,0 +1,148 @@
+/* Keep the editor and the narrow side bar usable with the same set of controls. */
+.tc-view {
+  --tc-pass: var(--vscode-testing-iconPassed, #79c69a);
+  --tc-fail: var(--vscode-testing-iconFailed, var(--vscode-errorForeground, #f48771));
+  --tc-warn: var(--vscode-editorWarning-foreground, #e4bd76);
+  --tc-fill: color-mix(in srgb, var(--text) 5%, var(--bg));
+  --tc-hover: var(--vscode-list-hoverBackground, #8882);
+  --tc-selected: var(--vscode-list-inactiveSelectionBackground, #80808038);
+  padding: 9px 11px 18px;
+}
+.vscode-light .tc-view, .vscode-high-contrast-light .tc-view {
+  --tc-pass: #176b46; --tc-fail: #b3272e; --tc-warn: #875900
+}
+.tc-wrap { max-width: 1090px; margin-inline: auto; container-type: inline-size; overflow-wrap: anywhere }
+.tc-head, .tc-actions, .tc-tabs, .tc-operations, .tc-case-button {
+  display: flex; align-items: center; gap: 6px
+}
+.tc-select, .tc-field textarea {
+  display: block; min-width: 0; width: 100%; border-radius: 2px; color: var(--vscode-input-foreground, var(--text));
+  background: var(--vscode-input-background, var(--tc-fill)); border: 1px solid var(--vscode-input-border, var(--border));
+  padding: 4px 6px; font: inherit
+}
+.tc-select {
+  color: var(--vscode-dropdown-foreground, var(--text)); background: var(--vscode-dropdown-background, var(--tc-fill));
+  border-color: var(--vscode-dropdown-border, var(--border)); text-overflow: ellipsis
+}
+.tc-select:focus, .tc-field textarea:focus { outline: 1px solid var(--accent); outline-offset: -1px }
+.tc-signature { display: block; margin: 8px 1px 10px; font: .94em/1.5 var(--mono); white-space: pre-wrap }
+.tc-button {
+  gap: 5px; min-height: 26px; padding: 3px 9px; border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px; white-space: nowrap; color: var(--vscode-button-secondaryForeground, var(--text));
+  background: var(--vscode-button-secondaryBackground, #80808038)
+}
+.tc-button:enabled:hover { background: var(--vscode-button-secondaryHoverBackground, #80808055) }
+.tc-button.primary { background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, white) }
+.tc-button.primary:enabled:hover { background: var(--vscode-button-hoverBackground, #1177bb) }
+.tc-actions .tool { margin-left: auto }
+.tc-actions .tool[aria-expanded=true] { background: var(--tc-selected) }
+.tc-button .icon, .tc-link .icon { width: 14px; height: 14px }
+.tc-button .start { fill: currentColor; stroke-width: 1 }
+.tc-stop .icon { color: var(--tc-fail) }
+.tc-menu {
+  display: flex; flex-flow: column; align-items: stretch; margin: 6px 0; padding-block: 4px;
+  border: 1px solid var(--border); background: var(--vscode-menu-background, var(--tc-fill))
+}
+.tc-menu .tc-link { padding: 5px 10px; justify-content: flex-start; color: var(--vscode-menu-foreground, var(--text)) }
+.tc-menu .tc-link:hover { background: var(--tc-hover); text-decoration: none }
+.tc-disclosure, .tc-tip, .tc-error, .tc-progress, .tc-caption, .tc-empty {
+  font-size: .92em; line-height: 1.5; margin: 6px 0; color: var(--muted)
+}
+.tc-tip, .tc-error, .tc-progress { border-left: 2px solid var(--accent); padding: 4px 7px; background: var(--tc-fill) }
+.tc-error { color: var(--tc-fail); border-color: currentColor; white-space: pre-wrap }
+.tc-tabs { gap: 12px; border-bottom: 1px solid var(--border); margin-top: 10px; font-variant-numeric: tabular-nums }
+.tc-tab {
+  color: var(--muted); border-bottom: 2px solid transparent; padding: 5px 1px; font-size: .96em; white-space: nowrap
+}
+.tc-tab[aria-pressed=true] { border-color: var(--accent); color: var(--text) }
+.tc-tab[aria-pressed=true][data-kind=fail] { border-color: var(--tc-fail) }
+.tc-tab[aria-pressed=true][data-kind=pass] { border-color: var(--tc-pass) }
+.tc-tab:hover { color: var(--text) }
+.tc-operations { gap: 10px; padding: 5px 0 }
+.tc-link { gap: 4px; min-height: 23px; color: var(--link); text-align: left; font-size: .93em; max-width: 100% }
+.tc-link:enabled:hover { text-decoration: underline }
+.tc-layout { border-top: 1px solid var(--border) }
+.tc-case { --status: var(--muted); border-bottom: 1px solid var(--border) }
+.tc-case[data-state=pass] { --status: var(--tc-pass) }
+.tc-case[data-state=fail], .tc-case[data-state=error] { --status: var(--tc-fail) }
+.tc-case[data-state=observed] { --status: var(--tc-warn) }
+.tc-case[data-state=running], .tc-case[data-state=ready] { --status: var(--link) }
+.tc-case-button {
+  width: 100%; padding: 6px 4px 6px 0; text-align: left;
+  justify-content: flex-start; border-left: 2px solid transparent
+}
+.tc-case-button:hover, .tc-source-step:hover { background: var(--tc-hover) }
+.tc-case-button[aria-expanded=true] {
+  background: var(--tc-selected); border-left-color: var(--accent); color: var(--vscode-list-inactiveSelectionForeground, var(--text))
+}
+.tc-case-button .icon:first-child { width: 13px; margin-right: -4px; color: var(--muted) }
+.tc-case-button .icon:nth-child(2), .tc-state { color: var(--status) }
+.tc-case-text { flex: 1; min-width: 0 }
+.tc-case-name, .tc-case-input { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tc-case-input { color: var(--muted); font: .9em/1.45 var(--mono) }
+.tc-state { font-size: .9em; flex: none }
+.tc-detail { padding: 3px 0 10px; min-width: 0; container-type: inline-size }
+.tc-detail > .tc-link { display: flex; justify-content: flex-start; padding: 2px 0 }
+.tc-detail .tc-operations { padding: 1px 1px 5px; gap: 12px }
+.tc-detail .tc-operations .tc-link:last-child { color: var(--muted); margin-left: auto }
+.tc-detail .tc-operations .tc-link:last-child:hover { color: var(--tc-fail) }
+.tc-value, .tc-frame { min-width: 0; background: var(--tc-fill); padding: 5px 8px; border-radius: 2px; margin-bottom: 5px }
+.tc-value .tc-caption { margin: 0 0 2px }
+.tc-detail pre, .tc-source-step, .tc-path { font: .94em/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
+.tc-detail pre { margin: 0; max-height: 235px; overflow: auto; scrollbar-width: thin }
+.tc-detail .tc-frame { margin-bottom: 6px }
+.tc-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px }
+.tc-detail .good { background: color-mix(in srgb, var(--tc-pass) 10%, var(--bg)) }
+.tc-detail .bad { background: color-mix(in srgb, var(--tc-fail) 10%, var(--bg)) }
+.tc-detail .good .tc-caption, .tc-diff .good { color: var(--tc-pass) }
+.tc-detail .bad .tc-caption, .tc-diff .bad { color: var(--tc-fail) }
+.tc-diffs { margin: 8px 0; padding-bottom: 4px; border-bottom: 1px solid var(--border) }
+.tc-diff { padding-bottom: 5px }
+.tc-path { font-weight: 600; margin-right: 9px }
+.tc-reason { font-size: .92em; color: var(--muted) }
+.tc-diff pre { padding: 3px 8px }
+.tc-diff pre:first-of-type { margin-top: 4px }
+.tc-source-step { display: flex; align-items: baseline; justify-content: flex-start; width: 100%; text-align: left; padding: 4px 0 }
+.tc-line { min-width: 3em; flex: none; text-align: right; color: var(--link); padding-right: 10px; user-select: none }
+.tc-source-step code { font: inherit }
+.tc-form { max-width: 680px; border-top: 1px solid var(--border); margin-top: 10px; padding-top: 6px }
+.tc-field { display: block; margin: 6px 0 10px }
+.tc-field > span { font-size: .93em; display: block; padding-bottom: 4px }
+.tc-field textarea { font: .95em/1.45 var(--mono); resize: vertical; min-height: 28px }
+.tc-form .tc-actions { margin: 9px 0 }
+.tc-form summary { cursor: pointer; color: var(--link) }
+@container (min-width: 650px) {
+  .tc-head { max-width: 620px }
+  .tc-actions { max-width: 480px }
+  .tc-actions .tool { margin-left: 0 }
+  .tc-menu { max-width: 340px }
+  .tc-tabs { gap: 22px }
+  .tc-operations { gap: 18px }
+  .tc-layout { display: grid; grid-template-columns: minmax(245px, 35%) minmax(0, 1fr); gap: 18px; align-items: start }
+  .tc-list, .tc-layout > .tc-detail { position: sticky; top: 0; max-height: calc(100vh - 80px); overflow: auto; scrollbar-width: thin }
+  .tc-empty { margin: 0; padding: 66px 15px; text-align: center; background: var(--tc-fill) }
+  .tc-case-button { padding: 7px 10px 7px 2px; gap: 8px }
+}
+@container (max-width: 252px) {
+  .tc-tabs, .tc-operations, .tc-detail .tc-operations { gap: 5px; justify-content: space-between }
+  .tc-operations .spacer, .tc-operations .icon { display: none }
+  .tc-button { gap: 3px; padding-inline: 5px; font-size: .94em }
+  .tc-actions, .tc-head { gap: 4px }
+  .tc-tab { font-size: .9em }
+  .tc-compare { grid-template-columns: 1fr; gap: 0 }
+}
+@container (max-width: 190px) {
+  .tc-actions, .tc-tabs, .tc-operations { flex-wrap: wrap }
+  .tc-button .icon { display: none }
+}
+@media (max-width: 245px) {
+  .tc-view { padding-inline: 6px }
+  .bar { flex-wrap: wrap }
+}
+@media (min-width: 700px) { .tc-view { padding: 16px 22px 24px } }
+@media (forced-colors: active) {
+  .tc-case-button[aria-expanded=true], .tc-tab[aria-pressed=true] { outline: 1px solid Highlight; outline-offset: -1px }
+  .tc-button, .tc-value { border: 1px solid ButtonText }
+}
+.tc-changes { display: block; margin-top: 2px; color: var(--vscode-symbolIcon-variableForeground, var(--link)) }
+.tc-detail .tc-show-flow { margin-bottom: 4px }

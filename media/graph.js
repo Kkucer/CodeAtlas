@@ -43,6 +43,15 @@ const shapes = {
   step: 'M2 3h12v10H2z M5 6h6 M5 9h4',
   wait: 'M1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0 M8 4v4l3 2',
   start: 'M4 2l9 6-9 6z', end: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13 M5 8l2 2 4-4',
+  beaker: 'M5 2h6 M6 2v5l-4 6q0 1 1 1h10q1 0 1-1l-4-6V2 M5 9h6',
+  spark: 'M6 3l1.6 4.4L12 9l-4.4 1.6L6 15l-1.6-4.4L0 9l4.4-1.6z M12 1v5 M9.5 3.5h5',
+  fileCode: 'M5 4L1 8l4 4 M11 4l4 4-4 4 M9 2L7 14',
+  save: 'M2 2h10l2 2v10H2z M5 2v4h6V2 M5 14V9h6v5',
+  more: 'M2 8h1 M7.5 8h1 M13 8h1',
+  edit: 'M2 11l9-9 3 3-9 9H2z M9 4l3 3',
+  trash: 'M2 4h12 M6 4V2h4v2 M4 4l.5 10h7L12 4 M7 7v4 M9 7v4',
+  failed: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13 M5.5 5.5l5 5 M10.5 5.5l-5 5',
+  pending: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13 M5 8h6',
   go: 'M3 13L13 3 M5 3h8v8', zoomIn: 'M3 8h10 M8 3v10', zoomOut: 'M3 8h10'
 }
 function svg(tag, props) {
@@ -90,12 +99,17 @@ const header = el('header')
 const bar = el('div', 'bar')
 const modes = el('div', 'modes')
 function leaveWorkflow() {
+  workflow.observed = undefined
   workflow.invalidate()
   vscode.postMessage({type: 'leaveWorkflow'})
 }
 function switchMode(next, id) {
   if (mode === 'workflow' && next !== mode) leaveWorkflow()
   if (next === 'workflow' && !id) id = pinned
+  if (next === 'testing') {
+    if (!id) id = pinned
+    testing.stale = true
+  }
   if (next === 'workflow') workflow.resetHistory()
   mode = next
   pinned = id
@@ -110,8 +124,10 @@ all.textContent = '整体'
 local.textContent = '局部'
 const flowTab = button('查看函数或类的工作流程', null, () => switchMode('workflow'), 'tab')
 flowTab.textContent = '流程'
+const testTab = button('生成并运行 Python 测试', null, () => switchMode('testing'), 'tab')
+testTab.textContent = '测试'
 if (panel) modes.append(el('strong', 'panel-title', '工作流程'))
-else modes.append(all, local, flowTab)
+else modes.append(all, local, flowTab, testTab)
 const searchButton = button('搜索符号或文件', 'search', () => {
   if (searchBar.hidden) {
     searchBar.hidden = false
@@ -169,6 +185,8 @@ footer.setAttribute('role', 'status')
 viewport.append(body)
 app.append(header, viewport, footer)
 const workflow = new WorkflowView()
+const testing = new TestingView()
+new ResizeObserver(() => testing.placeDetail()).observe(viewport)
 
 const kinds = { module: '模块', class: '类', function: '函数', parameter: '参数', field: '属性', variable: '变量' }
 const reverse = { '调用': '调用者', '读取': '读取者', '继承': '子类', '写入': '写入者', '导入': '导入方', '类型': '类型引用', '装饰': '被装饰' }
@@ -190,9 +208,9 @@ function row(n, opts = {}) {
     toggle.setAttribute('aria-expanded', String(opts.open))
     line.append(toggle)
   } else line.append(el('span', 'toggle'))
-  const openFlow = mode === 'workflow' && filter
-  const jump = button(openFlow ? '查看 ' + n.name + ' 的工作流程' : '跳转到 ' + n.name + '，第 ' + n.line + ' 行', n.kind,
-    () => openFlow ? workflow.navigate(n.id) : vscode.postMessage({ type: 'jump', id: n.id }), 'jump')
+  const openFlow = (mode === 'workflow' || mode === 'testing') && filter
+  const jump = button(mode === 'testing' ? '测试 ' + n.name : openFlow ? '查看 ' + n.name + ' 的工作流程' : '跳转到 ' + n.name + '，第 ' + n.line + ' 行', n.kind,
+    () => mode === 'testing' ? testing.select(n.id) : openFlow ? workflow.navigate(n.id) : vscode.postMessage({ type: 'jump', id: n.id }), 'jump')
   jump.title = describe(n)
   const name = el('span', 'name', n.name)
   if (n.kind === 'function') name.append(el('span', 'suffix', '()'))
@@ -204,7 +222,7 @@ function row(n, opts = {}) {
   if (!openFlow && ['function', 'class'].includes(n.kind)) {
     line.append(button('查看 ' + n.name + ' 的工作流程', 'workflow', () => switchMode('workflow', n.id), 'inspect flow-action'))
   }
-  if (!opts.center && !panel) {
+  if (!opts.center && !panel && mode !== 'testing') {
     line.append(button('以 ' + n.name + ' 为中心查看依赖', 'graph', () => switchMode('local', n.id), 'inspect'))
   }
   if (opts.context) {
@@ -370,12 +388,19 @@ function localGraph(focus) {
 function render(scroll = false) {
   const previous = document.activeElement
   const id = previous?.closest('.row')?.dataset.id
+  const testScroll = !scroll && mode === 'testing' ? testing.remember() : undefined
   const position = viewport.scrollTop
   const left = viewport.scrollLeft
   const focus = pinned || current || nodes.keys().next().value
   all.setAttribute('aria-pressed', String(mode === 'all'))
   local.setAttribute('aria-pressed', String(mode === 'local'))
   flowTab.setAttribute('aria-pressed', String(mode === 'workflow'))
+  testTab.setAttribute('aria-pressed', String(mode === 'testing'))
+  if (panel) {
+    modes.firstChild.textContent = mode === 'testing' ? '函数测试' : '工作流程'
+    for (const control of bar.querySelectorAll('.zoom-level,.tool:has(.zoomIn),.tool:has(.zoomOut)')) control.hidden = mode === 'testing'
+    body.style.zoom = mode === 'testing' ? '1' : String(workflow.scale)
+  }
   input.placeholder = mode === 'workflow' ? '搜索类、函数或文件' : '搜索符号或文件'
   collapse.hidden = mode !== 'all' || !!filter
   locate.disabled = !current
@@ -393,11 +418,13 @@ function render(scroll = false) {
   } else if (filter) {
     for (const n of nodes.values()) {
       if (shown >= limit) break
+      if (mode === 'testing' && !testing.testable(n)) continue
       if (mode === 'workflow' && !['module', 'class', 'function'].includes(n.kind)) continue
       if (n.name.toLowerCase().includes(filter)) body.append(row(n, { context: true, active: n.id === current }))
     }
     if (!shown) body.append(el('div', 'hint', '没有匹配的符号或文件'))
-  } else if (mode === 'workflow') workflow.render(focus)
+  } else if (mode === 'testing') testing.render(focus)
+  else if (mode === 'workflow') workflow.render(focus)
   else if (mode === 'local') localGraph(focus)
   else tree()
   if (shown >= limit) {
@@ -405,11 +432,12 @@ function render(scroll = false) {
     more.textContent = '显示更多节点'
     body.append(more)
   }
-  footer.textContent = status || (mode === 'workflow' && !filter ? workflow.summary : filter ? shown + ' 个匹配项' :
+  footer.textContent = status || (mode === 'testing' && !filter ? testing.summary : mode === 'workflow' && !filter ? workflow.summary : filter ? shown + ' 个匹配项' :
     (children.get(undefined)?.length || 0) + ' 个文件　' + (nodes.size - (children.get(undefined)?.length || 0)) + ' 个符号')
   footer.title = footer.textContent
-  viewport.scrollTop = scroll && mode === 'workflow' ? 0 : position
+  viewport.scrollTop = scroll && ['workflow','testing'].includes(mode) ? 0 : position
   viewport.scrollLeft = scroll ? 0 : left
+  if (testScroll) testing.restore(testScroll)
   if (id && previous.className) {
     const line = [...body.querySelectorAll('.row')].find(r => r.dataset.id === id)
     line?.querySelector('button.' + [...previous.classList].join('.'))?.focus({ preventScroll: true })
@@ -448,11 +476,14 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('message', event => {
   const msg = event.data
+  if (msg?.type === 'testing') return testing.receive(msg)
   if (msg?.type === 'workflow') return workflow.receive(msg)
   if (msg?.type !== 'update') return
   if (msg.graph) {
     index(msg.graph)
+    workflow.observed = undefined
     workflow.invalidate()
+    testing.stale = true
   }
   workflow.cursor = msg.cursor
   current = msg.current
@@ -462,7 +493,14 @@ window.addEventListener('message', event => {
     if (!pinned) expanded.clear()
     lastActive = current
   }
-  if (msg.workflow) {
+  if (msg.testing) {
+    if (mode === 'workflow') leaveWorkflow()
+    mode = 'testing'
+    pinned = msg.focus || current
+    testing.stale = true
+    clearSearch()
+  } else if (msg.workflow) {
+    workflow.observed = undefined
     mode = 'workflow'
     pinned = msg.focus && (panel || msg.focus !== current) ? msg.focus : undefined
     workflow.resetHistory()
@@ -473,9 +511,9 @@ window.addEventListener('message', event => {
     pinned = msg.focus !== current ? msg.focus : undefined
     clearSearch()
   }
-  if (changed || msg.graph || msg.local || msg.workflow || status !== msg.status) {
+  if (changed || msg.graph || msg.local || msg.workflow || msg.testing || status !== msg.status) {
     status = msg.status
-    render((changed && !pinned) || msg.local || msg.workflow)
+    render((changed && !pinned) || msg.local || msg.workflow || msg.testing)
   } else if (mode === 'workflow' && !filter) workflow.highlight(true)
 })
 vscode.postMessage({ type: 'ready' })

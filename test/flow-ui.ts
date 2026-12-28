@@ -30,8 +30,8 @@ async function load(page: Page, panel = false) {
       }, getState: () => ({}), setState: state => {}}
     }
   </script></body>`)
-  for (const file of ['graph','workflow']) await page.addStyleTag({path: 'media/' + file + '.css'})
-  for (const file of ['workflow','graph']) await page.addScriptTag({path: 'media/' + file + '.js'})
+  for (const file of ['graph','workflow','testing']) await page.addStyleTag({path: 'media/' + file + '.css'})
+  for (const file of ['workflow','testing','graph']) await page.addScriptTag({path: 'media/' + file + '.js'})
   await page.evaluate(msg => window.postMessage(msg, '*'), {
     type: 'update', graph: project.graph(), current: id, cursor, status: '', workflow: panel, focus: panel ? id : undefined
   })

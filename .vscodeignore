@@ -8,3 +8,7 @@
 !THIRD_PARTY_NOTICES.txt
 !media/workflow.js
 !media/workflow.css
+!media/testing.js
+!media/testing.css
+!resources/runner.py
+!resources/support.py

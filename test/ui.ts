@@ -26,6 +26,8 @@ async function test() {
     await page.addStyleTag({path: 'media/graph.css'})
     await page.addStyleTag({path: 'media/workflow.css'})
     await page.addScriptTag({path: 'media/workflow.js'})
+    await page.addStyleTag({path:'media/testing.css'})
+    await page.addScriptTag({path:'media/testing.js'})
     await page.addScriptTag({path: 'media/graph.js'})
     await page.evaluate(msg => window.postMessage(msg, '*'), {type:'update', graph, current, status:''})
     const active = page.locator('.active')

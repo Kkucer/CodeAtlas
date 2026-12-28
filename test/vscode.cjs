@@ -25,6 +25,7 @@ exports.run = async function () {
   assert.match(method, /float/)
   assert.match(method, /quantity/)
   assert.match(method, /main\.py:7/)
+  assert.match(method, /\[生成测试\]\(command:codeAtlas.testing\?/)
   const flowLink = method.match(/\[查看工作流程\]\(command:codeAtlas.workflow\?([^)]+)\)/)
   assert.ok(flowLink, 'workflow link')
   const [targetId] = JSON.parse(decodeURIComponent(flowLink[1]))
@@ -58,15 +59,15 @@ exports.run = async function () {
   assert.equal(await info(main, main.getText().indexOf('收据')), '')
   // The panel title is updated only when its webview has loaded and requested
   // a diagram from the extension. Check navigation between two different files.
-  async function checkPanel(id, expected) {
-    await commands.executeCommand('codeAtlas.workflowPanel', id)
+  async function checkPanel(id, expected, testing=false) {
+    await commands.executeCommand(testing?'codeAtlas.testingPanel':'codeAtlas.workflowPanel', id)
     const tabs = () => window.tabGroups.all.flatMap(group => group.tabs)
     for (let i = 0; i < 100; i++) {
-      const tab = tabs().find(tab => tab.label === '流程 · ' + expected)
+      const tab = tabs().find(tab => tab.label === (testing?'测试 · ':'流程 · ') + expected)
       if (tab) return tab
       await new Promise(resolve => setTimeout(resolve,100))
     }
-    assert.fail('Missing workflow for ' + expected + '. Tabs: ' + tabs().map(t=>t.label))
+    assert.fail('Missing panel for ' + expected + '. Tabs: ' + tabs().map(t=>t.label))
   }
   await checkPanel(targetId,'Cart.checkout')
   const orderId = Uri.joinPath(root, 'orders.py').toString() + '/Order'
@@ -87,6 +88,27 @@ exports.run = async function () {
   await commands.executeCommand('workbench.action.files.revert')
   const tab = await checkPanel(orderId,'Order')
   await window.tabGroups.close(tab)
+  const checkout = await open('checkout.py')
+  const qEditor = await window.showTextDocument(checkout)
+  const testId = checkout.uri.toString() + '/quote'
+  const position = checkout.positionAt(checkout.getText().indexOf('rate ='))
+  qEditor.selection = new vscode.Selection(position, position)
+  await commands.executeCommand('codeAtlas.testing',testId)
+  const tested = await checkPanel(testId, 'quote', true)
+  const results = await commands.executeCommand('codeAtlas.runTests',testId)
+  assert.ok(results, 'extension returned a test report')
+  assert.deepEqual(results.slice(0,3).map(r=>r.status),['pass','fail','pass'])
+  assert.deepEqual(results[1].differences[0],{path:'$.payment.total',expected:90,actual:100,reason:'值不同'})
+  assert.deepEqual(results[1].changes[1],['rate = 1.0'])
+  assert.ok(results.slice(3).every(r=>r.status==='observed'))
+  assert.equal(results[2].frames.at(-1).uri, checkout.uri.toString())
+  await window.tabGroups.close(tested)
+  await window.showTextDocument(checkout)
+  assert.ok(await qEditor.edit(edit=>edit.insert(new vscode.Position(0,0),'# unsaved\n')))
+  assert.equal(await commands.executeCommand('codeAtlas.runTests',testId),undefined)
+  await commands.executeCommand('workbench.action.files.revert')
+  await commands.executeCommand('codeAtlas.refresh')
+  console.log('CodeAtlas Python test mode passed')
   const external = Uri.joinPath(root, 'new_module.py')
   const client = 'from new_module import calc\nvalue = calc()\n'
   // Use a real file in this isolated project so imports resolve within its root.

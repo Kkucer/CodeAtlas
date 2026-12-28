@@ -137,3 +137,18 @@ button.wf-badge:hover { color: var(--link) }
   .wf-step[aria-current=step] { outline: 2px solid Highlight }
   .wf-wires { stroke: CanvasText }
 }
+.wf-test { display: flex; flex-wrap: wrap; align-items: center; column-gap: 11px; margin: 8px 4px }
+.wf-test .wf-note { width: 100%; margin-inline: 0 }
+.wf-case { font-size: .93em; overflow-wrap: anywhere }
+.wf-checked-call, .wf-mismatch { font: .94em/1.6 var(--mono); overflow-wrap: anywhere }
+.wf-mismatch { color: var(--wf-stop) }
+.wf-executed.wf-step {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg))
+}
+.wf-executed .wf-label { flex-wrap: wrap }
+.wf-visit { color: var(--link); font-size: .96em; font-variant-numeric: tabular-nums; white-space: nowrap }
+.wf-changes {
+  font: .92em/1.5 var(--mono); color: var(--vscode-symbolIcon-variableForeground, var(--link));
+  margin-top: 3px; overflow-wrap: anywhere
+}

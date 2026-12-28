@@ -1,5 +1,5 @@
 import { builtins } from './builtins'
-import { ancestor, Edge, Expr, Graph, label, Parsed, Position, Relation, SymbolInfo, Use } from './model'
+import { ancestor, Edge, Expr, Graph, label, Parsed, Position, Relation, SymbolInfo, testable, Use } from './model'
 
 export interface Hit extends Position { symbol: SymbolInfo; relation?: Relation }
 export interface Reference extends Position { scope: SymbolInfo; relation: Relation }
@@ -270,7 +270,8 @@ export class Project {
     return this.graphCache ??= {
       nodes: [...this.symbols.values()].map(s => ({
         id: s.id, name: s.name, parent: s.parent?.id, kind: s.kind, file: this.files.get(s.uri)!.path,
-        line: s.line, detail: s.signature || [label(s), this.type(s)].filter(Boolean).join(' · ')
+        line: s.line, detail: s.signature || [label(s), this.type(s)].filter(Boolean).join(' · '),
+        testable: testable(s) || undefined
       })),
       edges: this.edges
     }

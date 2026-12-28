@@ -181,6 +181,10 @@ export function parse(source: Source): Parsed {
     if (n.parent?.name === 'DecoratedStatement') {
       s.bounds.from = n.parent.from
       for (const dec of n.parent.getChildren('Decorator')) {
+        const decorator = raw(dec).match(/^@\s*(?:[\w.]+\.)?(\w+)/)?.[1]
+        if (decorator === 'staticmethod') s.binding = 'static'
+        if (decorator === 'classmethod') s.binding = 'class'
+        if (decorator && ['property','cached_property','setter','getter','deleter'].includes(decorator)) s.binding = 'property'
         for (const child of children(dec)) walk(child, scope, '装饰', s)
       }
     }
