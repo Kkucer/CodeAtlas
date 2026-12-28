@@ -1,0 +1,8 @@
+**/*
+!dist/extension.js
+!media/atlas.svg
+!media/graph.js
+!media/graph.css
+!package.json
+!README.md
+!THIRD_PARTY_NOTICES.txt

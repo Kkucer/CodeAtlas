@@ -1,0 +1,116 @@
+{
+  "name": "codeatlas-python",
+  "displayName": "CodeAtlas · Python 代码地图",
+  "description": "中文悬停说明与实时 Python 项目架构图，追踪调用、继承和变量引用。",
+  "version": "0.1.0",
+  "publisher": "codeatlas-local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:python"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codeAtlas",
+          "title": "CodeAtlas",
+          "icon": "media/atlas.svg"
+        }
+      ]
+    },
+    "views": {
+      "codeAtlas": [
+        {
+          "id": "codeAtlas.graph",
+          "name": "Python 架构",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "codeAtlas.refresh",
+        "title": "重新分析项目",
+        "category": "CodeAtlas",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "codeAtlas.local",
+        "title": "查看当前位置的依赖",
+        "category": "CodeAtlas",
+        "icon": "$(type-hierarchy)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "codeAtlas.refresh",
+          "when": "view == codeAtlas.graph",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "codeAtlas.local",
+          "when": "editorLangId == python",
+          "group": "navigation@20"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeAtlas",
+      "properties": {
+        "codeAtlas.maxFiles": {
+          "type": "integer",
+          "default": 300,
+          "minimum": 1,
+          "maximum": 3000,
+          "description": "后台扫描的 Python 文件数量上限。已打开的 Python 文件会额外分析。"
+        },
+        "codeAtlas.hover": {
+          "type": "boolean",
+          "default": true,
+          "description": "显示中文悬停说明。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit && node --check media/graph.js",
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
+    "vscode:prepublish": "npm run check && npm run build",
+    "test": "node --import tsx --test test/*.test.ts",
+    "package": "vsce package --no-dependencies --githubBranch main --skip-license",
+    "test:ui": "node --import tsx test/ui.ts",
+    "test:host": "npm run build && node test/run-vscode.cjs",
+    "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
+  },
+  "devDependencies": {
+    "@lezer/common": "^1.5.7",
+    "@lezer/python": "^1.1.22",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kkucer/CodeAtlas.git"
+  }
+}

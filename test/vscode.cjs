@@ -1,0 +1,76 @@
+// Executed by a separate VS Code Extension Host with a disposable workspace.
+const vscode = require('vscode')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+
+exports.run = async function () {
+  const { workspace, window, commands, Uri, Range } = vscode
+  const root = workspace.workspaceFolders[0].uri
+  const open = name => workspace.openTextDocument(Uri.joinPath(root, name))
+  const main = await open('main.py')
+  const editor = await window.showTextDocument(main)
+  const extension = vscode.extensions.getExtension('codeatlas-local.codeatlas-python')
+  assert.ok(extension, 'extension registered')
+  await extension.activate()
+  await commands.executeCommand('codeAtlas.refresh')
+  async function info(doc, offset) {
+    const hovers = await commands.executeCommand('vscode.executeHoverProvider', doc.uri, doc.positionAt(offset))
+    const all = hovers.flatMap(h => h.contents.map(c => c.value)).filter(Boolean)
+    return all.find(s => s.includes('command:codeAtlas.jump')) || ''
+  }
+  const cursor = main.getText().indexOf('checkout')
+  editor.selection = new vscode.Selection(main.positionAt(cursor),main.positionAt(cursor))
+  const method = await info(main, cursor)
+  assert.match(method, /结算指定数量/)
+  assert.match(method, /float/)
+  assert.match(method, /quantity/)
+  assert.match(method, /main\.py:7/)
+  await commands.executeCommand('codeAtlas.local')
+  const link = method.match(/\[pricing\.py:23\]\(command:codeAtlas.jump\?([^)]+)\)/)
+  assert.ok(link, 'definition link')
+  await commands.executeCommand('codeAtlas.jump', ...JSON.parse(decodeURIComponent(link[1])))
+  const target = window.activeTextEditor
+  assert.equal(path.basename(target.document.fileName), 'pricing.py')
+  assert.equal(target.document.getText(target.selection), 'checkout')
+  const param = method.match(/\[quantity\]\(command:codeAtlas.jump\?([^)]+)\)/)
+  await commands.executeCommand('codeAtlas.jump', ...JSON.parse(decodeURIComponent(param[1])))
+  assert.equal(target.document.getText(target.selection), 'quantity')
+  const original = target.document.getText()
+  const at = original.indexOf('float:', original.indexOf('def checkout'))
+  const range = new Range(target.document.positionAt(at), target.document.positionAt(at + 5))
+  assert.ok(await target.edit(edit => edit.replace(range, 'int')))
+  assert.ok(target.document.isDirty)
+  await new Promise(resolve => setTimeout(resolve, 350))
+  const modified = await info(main, cursor)
+  assert.match(modified.replaceAll('&nbsp;', ' '), /返回值\*\*　int · 整数/)
+  assert.doesNotMatch(modified, /float/)
+  await commands.executeCommand('workbench.action.files.revert')
+  await commands.executeCommand('codeAtlas.refresh')
+  assert.match(await info(main, cursor), /float/)
+  const temp = await workspace.openTextDocument({language:'python', content:'名 = "🌏"\n结果 = 名 + "!"\n'})
+  assert.match(await info(temp, temp.getText().lastIndexOf('名')), /字符串/)
+  assert.equal(await info(main, main.getText().indexOf('收据')), '')
+  const external = Uri.joinPath(root, 'new_module.py')
+  const client = 'from new_module import calc\nvalue = calc()\n'
+  // Use a real file in this isolated project so imports resolve within its root.
+  const consumer = Uri.joinPath(root, 'consumer.py')
+  await workspace.fs.writeFile(consumer, Buffer.from(client))
+  const doc = await workspace.openTextDocument(consumer)
+  const call = doc.getText().lastIndexOf('calc')
+  async function waitForHover(pattern) {
+    let value
+    for (let i = 0; i < 50; i++) {
+      value = await info(doc, call)
+      if (pattern.test(value)) return
+      await new Promise(resolve => setTimeout(resolve, 150))
+    }
+    assert.match(value, pattern)
+  }
+  await workspace.fs.writeFile(external, Buffer.from('def calc() -> int: return 2\n'))
+  await waitForHover(/返回整数/)
+  await workspace.fs.writeFile(external, Buffer.from('def calc() -> bool: return True\n'))
+  await waitForHover(/返回布尔值/)
+  await workspace.fs.delete(external)
+  await waitForHover(/^$/)
+  console.log('CodeAtlas Extension Host tests passed')
+}

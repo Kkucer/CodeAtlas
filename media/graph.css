@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light dark;
+  --bg: var(--vscode-sideBar-background, #252526);
+  --text: var(--vscode-sideBar-foreground, var(--vscode-foreground, #ccc));
+  --muted: var(--vscode-descriptionForeground, #999);
+  --accent: var(--vscode-focusBorder, #3794ff);
+  --link: var(--vscode-textLink-foreground, #61b5ff);
+  --line: var(--vscode-tree-indentGuidesStroke, #585858);
+  --border: var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, #80808040));
+  --mono: var(--vscode-editor-font-family, monospace);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0; padding: 0; background: var(--bg); color: var(--text);
+  font: var(--vscode-font-size, 13px)/1.45 var(--vscode-font-family, system-ui, sans-serif);
+}
+button, input { background: transparent; color: inherit; font: inherit; padding: 0; border: none; min-width: 0 }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center }
+button:disabled { opacity: .5; cursor: default }
+button:focus-visible, input:focus { outline: 1px solid var(--accent); outline-offset: -1px }
+.icon {
+  width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.35;
+  stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none;
+}
+.module { color: var(--vscode-symbolIcon-fileForeground, var(--text)) }
+.class { color: var(--vscode-symbolIcon-classForeground, #e6ae54) }
+.function { color: var(--vscode-symbolIcon-functionForeground, #bc91ed) }
+.variable, .parameter { color: var(--vscode-symbolIcon-variableForeground, #75beff) }
+.field { color: var(--vscode-symbolIcon-fieldForeground, #4ec9b0) }
+#app { height: 100vh; display: flex; flex-direction: column; overflow: hidden }
+header { border-bottom: 1px solid var(--border); flex: none }
+.bar, .modes, .searchbar, .row, .jump { display: flex; align-items: center }
+.bar { padding: 3px 8px 0; gap: 2px }
+.modes { gap: 10px; margin: 0 4px }
+.tab { padding: 6px 1px 7px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap }
+.tab[aria-pressed=true] { color: var(--text); border-bottom-color: var(--accent) }
+.tab:hover { color: var(--text) }
+.spacer { flex: 1 }
+.tool, .inspect, .toggle { width: 23px; height: 23px; flex: none; border-radius: 4px }
+.tool:enabled:hover, .inspect:hover, button.toggle:hover, .pin-button:hover {
+  background: var(--vscode-toolbar-hoverBackground, #80808035)
+}
+.searchbar { margin: 5px 9px 8px; gap: 4px }
+input {
+  padding: 3px 6px; background: var(--vscode-input-background, #3c3c3c);
+  color: var(--vscode-input-foreground, inherit); flex: 1;
+  border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px
+}
+input::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted)) }
+.viewport { overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin }
+.content { position: relative; padding: 6px 4px 12px }
+.wired { padding-right: 19px }
+.links { position: absolute; right: 0; top: 0; pointer-events: none; stroke: var(--link); fill: none; stroke-width: 1.2 }
+.links path { opacity: .62 }
+.links circle { fill: var(--link); stroke: none }
+.row { height: 28px; border-radius: 3px; position: relative }
+.row:hover, .row:focus-within { background: var(--vscode-list-hoverBackground, #8882) }
+.row.related { background: color-mix(in srgb, var(--accent) 9%, transparent) }
+.row.active {
+  color: var(--vscode-list-activeSelectionForeground, white);
+  background: var(--vscode-list-activeSelectionBackground, #094771);
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+.active .icon, .active .number, .active .count { color: inherit }
+.branch { margin-left: 11px; padding-left: 6px; border-left: 1px solid var(--line) }
+.branch > .entry > .row::before {
+  content: ""; width: 6px; border-top: 1px solid var(--line); position: absolute; left: -6px
+}
+.toggle .icon { width: 14px; height: 14px }
+.jump { gap: 6px; height: 100%; flex: 1; overflow: hidden; text-align: left }
+.name, .location, footer, .relation { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.name { flex: 1; font-family: var(--mono); font-size: .96em }
+.module + .name { font-family: inherit; font-weight: 600; font-size: 1em }
+.suffix { opacity: .65 }
+.number, .count, .relation { color: var(--muted); font-size: .86em; font-variant-numeric: tabular-nums; flex: none }
+.relation { color: var(--link); max-width: 40% }
+.inspect { opacity: 0; width: 22px }
+.inspect .icon { width: 14px }
+.row:hover .inspect, .row:focus-within .inspect { opacity: 1 }
+.location { color: var(--muted); font-size: .88em; margin: 0 6px 6px 45px }
+.center { border: 1px solid var(--accent); border-radius: 4px; margin: 0 5px; overflow: hidden }
+.center .row { border-radius: 0; height: 32px; padding-right: 9px }
+.center .toggle { width: 10px }
+.center .location { margin: 5px 8px 5px 10px }
+.pin-button { font-size: .9em; color: var(--muted); padding: 4px 6px; gap: 5px; margin-bottom: 6px; border-radius: 3px }
+.pin-button[aria-pressed=true] { color: var(--link) }
+.pin-button .icon { width: 14px }
+.flow { margin: 0 5px; padding-left: 6px; border-left: 1px solid var(--line) }
+.flow > .entry { position: relative }
+.flow > .entry::before { content: ""; position: absolute; top: 14px; left: -7px; width: 7px; border-top: 1px solid var(--line) }
+.flow + .flow, .center + .flow { margin-top: 14px }
+.heading { font-size: .9em; color: var(--muted); margin: 0 4px 5px }
+.join { color: var(--link); margin: 4px 0 4px 16px; display: flex }
+footer { border-top: 1px solid var(--border); padding: 5px 12px; color: var(--muted); font-size: .9em; flex: none }
+.hint, .empty { color: var(--muted); padding: 15px 10px }
+.empty { padding: 36px 18px; text-align: center }
+.empty .icon { width: 34px; height: 34px; margin: 0 auto 14px; display: block; stroke-width: .8 }
+.empty strong { color: var(--text); font-weight: 500 }
+.empty p { margin-top: 6px }
+.more { color: var(--link); padding: 8px }
+@media (max-width: 230px) {
+  .bar { padding-inline: 3px; gap: 0 }
+  .branch { margin-left: 6px; padding-left: 3px }
+  .toggle, .inspect { width: 17px }
+  .jump { gap: 3px }
+  .location { margin-left: 36px }
+  .number, .count { display: none }
+  .modes { gap: 6px }
+}
+@media (forced-colors: active) {
+  .row.related { outline: 1px dashed Highlight }
+  .row.active, .tab[aria-pressed=true] { outline: 1px solid Highlight }
+}
