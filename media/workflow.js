@@ -49,10 +49,7 @@ class WorkflowView {
   }
 
   zoom(delta) {
-    this.scale = delta ? Math.max(0.5, Math.min(1.6, this.scale + delta / 10)) : 1
-    document.querySelector('.zoom-level').textContent = Math.round(this.scale * 100) + '%'
-    body.style.zoom = String(this.scale)
-    this.schedule()
+    navigation.zoom(delta)
   }
 
   receive(msg) {
@@ -65,9 +62,12 @@ class WorkflowView {
   }
 
   render(focus) {
-    let node = nodes.get(focus)
-    while (node && !['function', 'class', 'module'].includes(node.kind)) node = nodes.get(node.parent)
-    if (!node) return
+    const node = ownerOf(focus, ['function', 'class'])
+    if (!node) {
+      this.summary = '请选择函数、方法或类'
+      body.append(el('div', 'hint', this.summary))
+      return
+    }
     if (this.id !== node.id) {
       this.invalidate()
       this.id = node.id
@@ -195,6 +195,18 @@ class WorkflowView {
     return b
   }
 
+  callLink(target, from) {
+    if (target.id !== this.sectionId) return this.link(target)
+    const entry = this.entry
+    this.sectionLinks.push({from, to:entry, type:'recursion'})
+    const back = button('递归调用，回到 ' + target.name + ' 的入口', 'loop', () => {
+      entry.scrollIntoView({block:'nearest'})
+      entry.focus({preventScroll:true})
+    }, 'wf-link')
+    back.append(el('span','name','递归 · ' + target.name))
+    return back
+  }
+
   classView(info) {
     if (info.bases.length) {
       const list = el('div', 'wf-bases', '继承自')
@@ -252,6 +264,9 @@ class WorkflowView {
     start.append(el('span', 'wf-signature', section.signature))
     start.title = section.file + ':' + section.line
     diagram.append(start)
+    this.sectionId = section.id
+    this.sectionLinks = links
+    this.entry = start
     const tails = this.stack(section.steps, diagram, [start], links)
     if (section.end) {
       const end = el('div', 'wf-end')
@@ -302,7 +317,7 @@ class WorkflowView {
           this.targets.push({step:h, node:head})
         }
         arm.append(head)
-        for (const dest of lane.header?.links || []) head.append(this.link(dest))
+        for (const dest of lane.header?.links || []) head.append(this.callLink(dest, head))
         links.push({from: item, to: head, type: 'split', fork})
         const targetLoop = lane.repeat ? innerLoop : loop
         let exits = open ? this.stack(lane.steps, arm, [head], links, targetLoop) : lane.steps.at(-1)?.closes ? [] : [head]
@@ -340,7 +355,7 @@ class WorkflowView {
     node.append(b)
     if (step.links.length) {
       const links = el('div', 'wf-targets')
-      for (const target of step.links) links.append(this.link(target))
+      for (const target of step.links) links.append(this.callLink(target, node))
       node.append(links)
     }
     this.targets.push({ node, step })
@@ -411,6 +426,9 @@ function drawWorkflow({diagram, links}, scale) {
         const dx = right > b.x ? 4 : -4
         arrow = 'M' + (b.x+dx*2) + ' ' + (b.y-3) + ' l' + -dx + ' 3 ' + dx + ' 3'
       }
+    } else if (type === 'recursion') {
+      d = 'M' + a.x + ' ' + a.b + ' v6 H2 V' + b.y + ' H' + (b.l-1)
+      arrow = 'M' + (b.l-5) + ' ' + (b.y-3) + ' l4 3 -4 3'
     } else if (type === 'repeat') {
       const right = wide ? box(fork.firstElementChild).r + 7 : f.r - 10
       d = 'M' + a.x + ' ' + a.b + ' v7 H' + right + ' V' + (a.t < f.t ? a.t : f.t-4) +

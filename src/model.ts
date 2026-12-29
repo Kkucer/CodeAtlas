@@ -76,7 +76,7 @@ export interface GraphNode {
   file: string
   line: number
 }
-export interface Graph { nodes: GraphNode[]; edges: Edge[] }
+export interface Graph { nodes: GraphNode[]; edges: Edge[]; core: string[] }
 export function testable(s: SymbolInfo) {
   return s.kind === 'function' && s.binding !== 'property' && (s.parent?.kind === 'module' ||
     (s.parent?.kind === 'class' && s.parent.parent?.kind === 'module' && !['__init__','__new__'].includes(s.name)))

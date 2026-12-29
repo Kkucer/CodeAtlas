@@ -1,6 +1,6 @@
 import type { SyntaxNode as Node } from '@lezer/common'
 import { lineAt, Parsed, Position, Span, SymbolInfo } from './model'
-import { children } from './parse'
+import { children, declaration } from './parse'
 import type { Project } from './project'
 
 export type StepKind = 'action' | 'call' | 'branch' | 'loop' | 'guard' | 'scope' | 'cleanup' |
@@ -26,7 +26,7 @@ export interface Lane {
 export interface Section {
   id: string
   name: string
-  category: 'function' | 'class' | 'construct' | 'method' | 'module'
+  category: 'function' | 'class' | 'construct' | 'method'
   signature: string
   file: string
   line: number
@@ -36,7 +36,7 @@ export interface Section {
   doc?: string
 }
 export interface Workflow extends Destination {
-  kind: 'function' | 'class' | 'module'
+  kind: 'function' | 'class'
   parent?: Destination
   bases: Destination[]
   sections: Section[]
@@ -45,27 +45,13 @@ export interface Workflow extends Destination {
 }
 
 export function workflowOwner(symbol?: SymbolInfo) {
-  while (symbol && !['function', 'class', 'module'].includes(symbol.kind)) symbol = symbol.parent
+  while (symbol && !['function', 'class'].includes(symbol.kind)) symbol = symbol.parent
   return symbol
 }
 
 function destination(symbol: SymbolInfo): Destination {
   const owner = symbol.parent
   return { id: symbol.id, name: owner && owner.kind !== 'module' ? owner.name + '.' + symbol.name : symbol.name }
-}
-
-function declaration(file: Parsed, symbol: SymbolInfo): Node | undefined {
-  if (symbol.kind === 'module') return file.tree.topNode
-  let n: Node | null = file.tree.resolveInner(symbol.from, 1)
-  while (n) {
-    if (n.name === 'FunctionDefinition' || n.name === 'ClassDefinition') return n
-    if (n.name === 'AssignStatement') {
-      let value = n.lastChild
-      while (value?.name === 'ParenthesizedExpression') value = value.firstChild?.nextSibling || null
-      if (value?.name === 'LambdaExpression') return value
-    }
-    n = n.parent
-  }
 }
 
 function statements(body: Node, skipDoc: boolean) {
@@ -137,10 +123,10 @@ export class WorkflowBuilder {
       for (const fn of symbol.children) {
         if (fn.kind === 'function' && !constructors.has(fn.name)) add(fn, 'method')
       }
-    } else add(symbol, symbol.kind === 'module' ? 'module' : 'function')
+    } else add(symbol, 'function')
     const parent = symbol.parent
     return {
-      ...destination(symbol), kind: symbol.kind === 'module' || symbol.kind === 'class' ? symbol.kind : 'function',
+      ...destination(symbol), kind: symbol.kind === 'class' ? 'class' : 'function',
       parent: parent && parent.kind !== 'module' ? destination(parent) : undefined,
       bases, sections, truncated: this.truncated, incomplete: this.incomplete
     }
@@ -161,7 +147,7 @@ export class WorkflowBuilder {
     if (node.name === 'LambdaExpression') {
       steps = node.lastChild ? [this.result(node.lastChild, node.lastChild)] : []
     } else {
-      const body = node.name === 'Script' ? node : node.getChild('Body')
+      const body = node.getChild('Body')
       if (!body) { this.incomplete = true; return }
       const list = statements(body, true).filter(n => {
         if (category !== 'class') return true
@@ -172,7 +158,6 @@ export class WorkflowBuilder {
     let end: string | undefined
     if (!closes(steps) && !this.truncated) {
       if (category === 'class') end = '类定义完成'
-      else if (category === 'module') end = '模块执行完毕'
       else if (s.generator) end = '生成结束'
       else if (s.name === '__init__') end = '初始化完成'
       else end = '返回 None'

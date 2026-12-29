@@ -1,0 +1,61 @@
+/* Navigation is shared by the architecture, dependency and flow views. */
+.temporary-title, .core-bar, .diagram-zoom, footer, .datum-row, .overview-path, .data-inputs {
+  display: flex; align-items: center
+}
+.temporary-title { gap: 6px; min-height: 32px }
+.bar .tool[aria-pressed=true] { color: var(--link); background: var(--vscode-toolbar-activeBackground, #8882) }
+.can-pan .content { user-select: none; min-height: 100%; cursor: grab }
+.can-pan.panning, .can-pan.panning * { cursor: grabbing }
+footer { padding: 3px 8px 3px 11px; gap: 4px; min-height: 27px }
+.footer-status { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.diagram-zoom { flex: none }
+.diagram-zoom button { height: 21px; border-radius: 3px }
+.diagram-zoom .tool { width: 21px }
+.diagram-zoom .icon { width: 14px }
+.diagram-zoom .zoom-level { font-size: 1em; width: 40px; font-variant-numeric: tabular-nums }
+.diagram-zoom .zoom-level:hover { color: var(--text); background: var(--vscode-toolbar-hoverBackground, #8882) }
+.core-bar { justify-content: space-between; padding: 3px 4px 7px 9px; font-size: .91em; color: var(--muted) }
+.text-link { color: var(--link); gap: 4px; overflow-wrap: anywhere; text-align: left }
+.text-link:hover { text-decoration: underline }
+.more-items { font-size: .92em; padding: 5px 0 5px 22px }
+.overview { padding: 12px 13px 18px; line-height: 1.65; overflow-wrap: anywhere }
+.overview p { margin: 0 }
+.overview h3 { font-size: .94em; font-weight: 600; margin: 18px 0 6px }
+.overview section { padding: 8px 0; border-top: 1px solid var(--border) }
+.overview section p { color: var(--muted); margin-top: 3px }
+.overview-path { gap: 2px; flex-wrap: wrap }
+.overview-path .icon { width: 13px; color: var(--muted) }
+.overview .text-link { font: .95em/1.65 var(--mono); max-width: 100% }
+.overview .text-link .icon { width: 15px; color: var(--muted) }
+.data-flow { padding: 0 9px 16px }
+.data-flow .wf-title span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.data-chart { position: relative; padding: 6px 3px 6px 31px; display: grid; gap: 19px }
+.data-lines { position: absolute; inset: 0; stroke: var(--muted); stroke-linejoin: round; fill: none; pointer-events: none }
+.datum {
+  --mark: var(--vscode-symbolIcon-functionForeground, #bc91ed);
+  min-width: 0; border-radius: 4px; border: 1px solid var(--border); scroll-margin-top: 42px;
+  background: color-mix(in srgb, var(--text) 3%, var(--bg))
+}
+.datum[data-kind=source] { --mark: var(--link) }
+.datum[data-kind=sink] { --mark: var(--vscode-charts-green, #64b794) }
+.vscode-light .datum[data-kind=sink] { --mark: #166c4b }
+.vscode-light .datum[data-kind=process] { --mark: #7751a4 }
+.datum[aria-current=step] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)) }
+.datum-row { align-items: flex-start }
+.datum-row .toggle { margin: 2px 2px 0 0; color: var(--muted) }
+.datum > .text-link, .data-inputs { font: .89em var(--mono); margin: 0 8px 6px; max-width: calc(100% - 16px) }
+.data-inputs { flex-wrap: wrap; gap: 6px; font-family: inherit }
+.data-inputs .text-link { color: var(--muted) }
+.datum > .text-link .icon { width: 12px; height: 12px }
+.wf-wires .recursion { stroke: var(--link); stroke-dasharray: 2 3 }
+@media (max-width: 271px) {
+  .bar { padding-inline: 3px; gap: 0 }
+  .bar .modes { gap: 6px; margin-inline: 2px }
+  .bar .tool { width: 21px }
+  footer { padding-inline: 5px }
+}
+@media (max-width: 220px) {
+  .bar .modes { gap: 4px }
+  .bar .tool { width: 19px }
+  .tab { padding-inline: 0 }
+}

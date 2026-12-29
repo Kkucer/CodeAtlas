@@ -14,3 +14,6 @@
 !resources/support.py
 !media/complexity/panel.css
 !media/complexity/panel.js
+
+!media/structure.css
+!media/structure.js

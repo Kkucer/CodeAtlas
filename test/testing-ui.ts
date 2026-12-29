@@ -18,8 +18,8 @@ async function load(page: Page, panel = false) {
     'postMessage:msg=>{messages.push(msg);if(msg.type==="testing")requestTests(msg);' +
     'if(msg.type==="workflow")getWorkflow(msg.id).then(data=>window.postMessage({...msg,data,ticket:1},"*"))},getState:()=>({}),setState:()=>{}' +
     '}}</script></body>')
-  for (const name of ['graph', 'workflow', 'testing']) await page.addStyleTag({ path: 'media/' + name + '.css' })
-  for (const name of ['workflow', 'testing', 'graph']) await page.addScriptTag({ path: 'media/' + name + '.js' })
+  for (const name of ['graph', 'workflow', 'testing', 'structure']) await page.addStyleTag({ path: 'media/' + name + '.css' })
+  for (const name of ['workflow', 'testing', 'structure', 'graph']) await page.addScriptTag({ path: 'media/' + name + '.js' })
   await page.evaluate(msg => window.postMessage(msg, '*'), {
     type: 'update', graph: shell.workspace.project.graph(), current, status: '', testing: panel, focus: panel ? current : undefined
   })

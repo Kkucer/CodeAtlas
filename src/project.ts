@@ -1,3 +1,4 @@
+import { coreModules } from './architecture'
 import { builtins } from './builtins'
 import { ancestor, Edge, Expr, Graph, label, Parsed, Position, Relation, SymbolInfo, testable, Use } from './model'
 
@@ -273,7 +274,7 @@ export class Project {
         line: s.line, detail: s.signature || [label(s), this.type(s)].filter(Boolean).join(' · '),
         testable: testable(s) || undefined
       })),
-      edges: this.edges
+      edges: this.edges, core: coreModules(this)
     }
   }
 }

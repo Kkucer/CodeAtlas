@@ -7,9 +7,11 @@ import { WorkflowBuilder, workflowOwner } from './workflow'
 import type { Project } from './project'
 import { TestController, testingCommand } from './testing/controller'
 import { ComplexityPanel } from './complexity/panel'
+import { summarize } from './architecture'
+import { dataFlow } from './dataflow'
 
 const viewId = 'codeAtlas.graph'
-type Request = { mode: 'local' | 'workflow' | 'testing'; id?: string }
+type Request = { mode: 'local' | 'workflow' | 'testing' | 'overview' | 'data'; id?: string }
 
 class Surface {
   ready = false
@@ -18,6 +20,8 @@ class Surface {
   ticket = 0
   workflowId?: string
   private positions: Position[] = []
+  private dataPositions: Position[] = []
+  private dataTicket = 0
 
   constructor(readonly view: vscode.WebviewView | vscode.WebviewPanel) { }
 
@@ -30,10 +34,21 @@ class Surface {
     void this.view.webview.postMessage({ type: 'workflow', data, sequence, ticket: ++this.ticket })
   }
 
+  data(project: Project, id: string, sequence: number) {
+    const data = dataFlow(project, id)
+    this.dataPositions = data?.steps || []
+    void this.view.webview.postMessage({ type: 'data', data, sequence, ticket: ++this.dataTicket })
+  }
+
+  dataPosition(ticket: number, index: number) {
+    if (ticket === this.dataTicket && Number.isSafeInteger(index)) return this.dataPositions[index]
+  }
+
   update(project: Project) {
     if (this.project === project) return false
     this.workflowId = undefined
     this.positions = []
+    this.dataPositions = []
     this.project = project
     return true
   }
@@ -56,6 +71,7 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private panel?: Surface
   private editor?: vscode.TextEditor
   private pending?: Request
+  private hasWorkflow?: boolean
 
   private readonly tests: TestController
   private readonly base: vscode.Uri
@@ -84,7 +100,7 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     if (doc && !doc.isClosed) this.workspace.ensure(doc)
     const project = this.workspace.project
     if (id && !project.symbols.has(id)) return
-    if (!id && doc && this.editor && !doc.isClosed) {
+    if (!id && mode !== 'data' && mode !== 'overview' && doc && this.editor && !doc.isClosed) {
       const hit = project.hit(doc.uri.toString(), doc.offsetAt(this.editor.selection.active))
       if (mode === 'local' || hit?.symbol.kind === 'class' || hit?.symbol.kind === 'function') id = hit?.symbol.id
     }
@@ -95,13 +111,16 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
       else void vscode.window.showInformationMessage('请将光标放在需要测试的函数或方法内。')
       return
     }
-    if (mode === 'panel') {
+    if (mode === 'panel' || mode === 'workflow') {
       const active = doc && !doc.isClosed && this.editor ? project.current(doc.uri.toString(),
         doc.offsetAt(this.editor.selection.active)) : undefined
       const owner = workflowOwner(id ? project.symbols.get(id) : active)
-      if (owner) this.openPanel(owner.id)
-      else void vscode.window.showInformationMessage('请先打开 Python 文件，或在侧边栏选择一个函数或类。')
-      return
+      if (!owner) {
+        void vscode.window.showInformationMessage('请将光标放在函数、方法或类中查看执行流程。')
+        return
+      }
+      if (mode === 'panel') return this.openPanel(owner.id)
+      id = owner.id
     }
     this.pending = { mode, id }
     await vscode.commands.executeCommand(viewId + '.focus')
@@ -143,14 +162,23 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     const doc = editor?.document
     const offset = editor && doc && !doc.isClosed ? doc.offsetAt(editor.selection.start) : 0
     const uri = doc && !doc.isClosed ? doc.uri.toString() : ''
-    const current = project.current(uri, offset)?.id
+    const active = project.current(uri, offset)
+    const current = active?.id
+    const hit = project.hit(uri, offset)?.symbol
+    const target = hit && (hit.kind === 'class' || hit.kind === 'function') ? hit : undefined
+    const flowTarget = (editor?.selection.isEmpty ? workflowOwner(active) || target : target || workflowOwner(active))?.id
+    if (this.hasWorkflow !== !!flowTarget) {
+      this.hasWorkflow = !!flowTarget
+      void vscode.commands.executeCommand('setContext', 'codeAtlas.hasWorkflow', this.hasWorkflow)
+    }
     for (const surface of [this.sidebar, this.panel]) {
       if (!surface?.view.visible || !surface.ready) continue
       const request = surface === this.sidebar ? this.pending : surface.request
       const changed = surface.update(project)
       void surface.view.webview.postMessage({
         type: 'update', graph: changed ? project.graph() : undefined,
-        current, focus: request?.id, local: request?.mode === 'local', workflow: request?.mode === 'workflow', testing: request?.mode === 'testing',
+        current, flowTarget, focus: request?.id, local: request?.mode === 'local', workflow: request?.mode === 'workflow', testing: request?.mode === 'testing',
+        overview: request?.mode === 'overview', data: request?.mode === 'data',
         cursor: uri && doc && !doc.isClosed ? { uri, offset, line: doc.positionAt(offset).line + 1 } : undefined,
         status: this.workspace.status()
       })
@@ -224,6 +252,13 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
           if (s) void this.jump(s)
         } else if (msg?.type === 'workflow' && typeof msg.id === 'string' && Number.isSafeInteger(msg.sequence)) {
           surface.workflow(project, msg.id, msg.sequence)
+        } else if (msg?.type === 'overview' && !panel && Number.isSafeInteger(msg.sequence)) {
+          void webview.postMessage({ type: 'overview', data: summarize(project), sequence: msg.sequence })
+        } else if (msg?.type === 'data' && !panel && typeof msg.id === 'string' && Number.isSafeInteger(msg.sequence)) {
+          surface.data(project, msg.id, msg.sequence)
+        } else if (msg?.type === 'dataStep' && surface.project === project) {
+          const pos = surface.dataPosition(msg.ticket, msg.index)
+          if (pos) void this.jump(pos)
         } else if (msg?.type === 'testing' && typeof msg.id === 'string') {
           const s = project.symbols.get(msg.id)
           if (!s || !testable(s)) return
@@ -256,10 +291,12 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
 <link rel="stylesheet" href="${asset('graph.css')}">
 <link rel="stylesheet" href="${asset('workflow.css')}">
 <link rel="stylesheet" href="${asset('testing.css')}">
+<link rel="stylesheet" href="${asset('structure.css')}">
 <title>Python 架构</title></head>
 <body data-panel="${panel}"><main id="app"></main>
 <script nonce="${nonce}" src="${asset('workflow.js')}"></script>
 <script nonce="${nonce}" src="${asset('testing.js')}"></script>
+<script nonce="${nonce}" src="${asset('structure.js')}"></script>
 <script nonce="${nonce}" src="${asset('graph.js')}"></script></body></html>`
     return surface
   }
@@ -285,6 +322,8 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codeAtlas.testingPanel', id => sidebar.show('testingPanel', typeof id === 'string' ? id : undefined)),
     vscode.commands.registerCommand('codeAtlas.runTests', id => sidebar.runTests(typeof id === 'string' ? id : undefined)),
     vscode.commands.registerCommand('codeAtlas.refresh', () => workspace.refresh()),
+    vscode.commands.registerCommand('codeAtlas.overview', () => sidebar.show('overview')),
+    vscode.commands.registerCommand('codeAtlas.dataFlow', () => sidebar.show('data')),
     vscode.commands.registerCommand('codeAtlas.local', () => sidebar.show('local')),
     vscode.commands.registerCommand('codeAtlas.workflowStep', (id, index) =>
       sidebar.chooseStep(typeof id === 'string' ? id : undefined, typeof index === 'number' ? index : undefined)),

@@ -1,8 +1,8 @@
 {
   "name": "codeatlas-python",
   "displayName": "CodeAtlas · Python 代码地图",
-  "description": "查看 Python 中文悬停说明、架构与工作流程，按需分析时间和空间复杂度，生成测试并对比结果。",
-  "version": "0.4.0",
+  "description": "中文悬停说明，实时查看 Python 架构与调用关系，按需概括项目、追踪流程、分析复杂度并生成测试。",
+  "version": "0.5.0",
   "publisher": "codeatlas-local",
   "private": true,
   "engines": {
@@ -51,6 +51,18 @@
         "title": "重新分析项目",
         "category": "CodeAtlas",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "codeAtlas.overview",
+        "title": "概括项目架构",
+        "category": "CodeAtlas",
+        "icon": "$(book)"
+      },
+      {
+        "command": "codeAtlas.dataFlow",
+        "title": "查看数据流图",
+        "category": "CodeAtlas",
+        "icon": "$(type-hierarchy-sub)"
       },
       {
         "command": "codeAtlas.local",
@@ -111,6 +123,16 @@
           "command": "codeAtlas.complexity",
           "when": "view == codeAtlas.graph",
           "group": "analysis@1"
+        },
+        {
+          "command": "codeAtlas.overview",
+          "when": "view == codeAtlas.graph",
+          "group": "1_structure@1"
+        },
+        {
+          "command": "codeAtlas.dataFlow",
+          "when": "view == codeAtlas.graph",
+          "group": "1_structure@2"
         }
       ],
       "editor/context": [
@@ -127,7 +149,8 @@
         },
         {
           "command": "codeAtlas.workflow",
-          "group": "1_read@1"
+          "group": "1_read@1",
+          "when": "codeAtlas.hasWorkflow"
         },
         {
           "command": "codeAtlas.complexity",
@@ -183,12 +206,12 @@
     ]
   },
   "scripts": {
-    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js && node --check media/complexity/panel.js",
+    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js && node --check media/complexity/panel.js && node --check media/structure.js",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
     "vscode:prepublish": "npm run check && npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "package": "vsce package --no-dependencies --githubBranch main --skip-license",
-    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts && node --import tsx test/complexity-ui.ts",
+    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts && node --import tsx test/complexity-ui.ts && node --import tsx test/structure-ui.ts",
     "test:host": "npm run build && node test/run-vscode.cjs",
     "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
   },

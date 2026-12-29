@@ -10,6 +10,20 @@ export function children(n: Node | null): Node[] {
   return result
 }
 
+export function declaration(file: Parsed, symbol: SymbolInfo): Node | undefined {
+  if (symbol.kind === 'module') return file.tree.topNode
+  let n: Node | null = file.tree.resolveInner(symbol.from, 1)
+  while (n) {
+    if (n.name === 'FunctionDefinition' || n.name === 'ClassDefinition') return n
+    if (n.name === 'AssignStatement') {
+      let value = n.lastChild
+      while (value?.name === 'ParenthesizedExpression') value = value.firstChild?.nextSibling || null
+      if (value?.name === 'LambdaExpression') return value
+    }
+    n = n.parent
+  }
+}
+
 function groups(nodes: Node[], separator = ',') {
   const result: Node[][] = [[]]
   for (const n of nodes) {

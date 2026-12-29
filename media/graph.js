@@ -5,7 +5,8 @@ const saved = vscode.getState() || {}
 const panel = document.body.dataset.panel === 'true'
 let mode = panel ? 'workflow' : saved.mode || 'all'
 let pinned = saved.pinned
-let current, lastActive, status = '', filter = ''
+let current, lastActive, flowTarget, status = '', filter = ''
+let core = [], showAll = false, fileOnly = !!saved.fileOnly
 let nodes = new Map(), children = new Map(), incoming = new Map(), outgoing = new Map()
 const folded = new Map(saved.folded || [])
 const expanded = new Set()
@@ -73,13 +74,16 @@ function button(title, image, action, cls = 'tool') {
   return b
 }
 function save() {
-  vscode.setState({ mode, pinned, folded: [...folded].filter(([id]) => nodes.has(id)) })
+  const temporary = mode === 'overview' || mode === 'data'
+  vscode.setState({ mode: temporary ? 'all' : mode, pinned: temporary ? undefined : pinned,
+    fileOnly, folded: [...folded].filter(([id]) => nodes.has(id)) })
 }
 function group(map, id, item) {
   if (!map.has(id)) map.set(id, [])
   map.get(id).push(item)
 }
 function index(graph) {
+  core = graph.core || []
   nodes = new Map()
   children = new Map()
   incoming = new Map()
@@ -95,6 +99,15 @@ function index(graph) {
   if (!nodes.has(pinned)) pinned = undefined
 }
 
+function ownerOf(id, kinds) {
+  let n = nodes.get(id)
+  while (n && !kinds.includes(n.kind)) n = nodes.get(n.parent)
+  return n
+}
+function moduleOf(id) {
+  return ownerOf(id, ['module'])?.id
+}
+
 const header = el('header')
 const bar = el('div', 'bar')
 const modes = el('div', 'modes')
@@ -105,7 +118,7 @@ function leaveWorkflow() {
 }
 function switchMode(next, id) {
   if (mode === 'workflow' && next !== mode) leaveWorkflow()
-  if (next === 'workflow' && !id) id = pinned
+  if (next === 'workflow' && !id) id = ownerOf(pinned, ['function', 'class'])?.id
   if (next === 'testing') {
     if (!id) id = pinned
     testing.stale = true
@@ -126,6 +139,9 @@ const flowTab = button('查看函数或类的工作流程', null, () => switchMo
 flowTab.textContent = '流程'
 const testTab = button('生成并运行 Python 测试', null, () => switchMode('testing'), 'tab')
 testTab.textContent = '测试'
+const transient = el('div', 'temporary-title')
+const temporaryTitle = el('strong', 'panel-title')
+transient.append(button('返回整体架构', 'back', () => switchMode('all')), temporaryTitle)
 if (panel) modes.append(el('strong', 'panel-title', '工作流程'))
 else modes.append(all, local, flowTab, testTab)
 const searchButton = button('搜索符号或文件', 'search', () => {
@@ -143,20 +159,26 @@ const collapse = button('全部折叠', 'collapse', () => {
   render()
   viewport.scrollTop = 0
 })
+const scope = button('仅显示当前文件', 'fileCode', () => {
+  fileOnly = !fileOnly
+  limit = 500
+  reveal(current)
+  render(true)
+})
 const locate = button('跟随编辑器', 'focus', () => {
   pinned = undefined
   clearSearch()
   reveal(current)
   render(true)
 })
-bar.append(modes, el('div', 'spacer'))
+bar.append(modes, transient, el('div', 'spacer'))
 if (panel) {
   const size = button('恢复原始比例', null, () => workflow.zoom(0), 'zoom-level')
   size.textContent = '100%'
   bar.append(button('缩小流程图', 'zoomOut', () => workflow.zoom(-1)), size,
     button('放大流程图', 'zoomIn', () => workflow.zoom(1)))
 }
-bar.append(searchButton, collapse, locate)
+bar.append(searchButton, scope, collapse, locate)
 const searchBar = el('div', 'searchbar')
 searchBar.hidden = true
 const input = el('input')
@@ -181,11 +203,15 @@ header.append(bar, searchBar)
 const viewport = el('section', 'viewport')
 const body = el('div', 'content')
 const footer = el('footer')
-footer.setAttribute('role', 'status')
+const statusText = el('span', 'footer-status')
+statusText.setAttribute('role', 'status')
+footer.append(statusText)
 viewport.append(body)
 app.append(header, viewport, footer)
 const workflow = new WorkflowView()
 const testing = new TestingView()
+const structure = new StructureView()
+const navigation = new DiagramNavigation()
 new ResizeObserver(() => testing.placeDetail()).observe(viewport)
 
 const kinds = { module: '模块', class: '类', function: '函数', parameter: '参数', field: '属性', variable: '变量' }
@@ -208,9 +234,11 @@ function row(n, opts = {}) {
     toggle.setAttribute('aria-expanded', String(opts.open))
     line.append(toggle)
   } else line.append(el('span', 'toggle'))
-  const openFlow = (mode === 'workflow' || mode === 'testing') && filter
-  const jump = button(mode === 'testing' ? '测试 ' + n.name : openFlow ? '查看 ' + n.name + ' 的工作流程' : '跳转到 ' + n.name + '，第 ' + n.line + ' 行', n.kind,
-    () => mode === 'testing' ? testing.select(n.id) : openFlow ? workflow.navigate(n.id) : vscode.postMessage({ type: 'jump', id: n.id }), 'jump')
+  const openFlow = (mode === 'workflow' || mode === 'testing' || mode === 'data') && filter
+  const jump = button(mode === 'testing' ? '测试 ' + n.name : mode === 'data' ? '查看 ' + n.name + ' 的数据流' :
+    openFlow ? '查看 ' + n.name + ' 的工作流程' : '跳转到 ' + n.name + '，第 ' + n.line + ' 行', n.kind,
+    () => mode === 'testing' ? testing.select(n.id) : mode === 'data' ? switchMode('data', n.id) :
+      openFlow ? workflow.navigate(n.id) : vscode.postMessage({ type: 'jump', id: n.id }), 'jump')
   jump.title = describe(n)
   const name = el('span', 'name', n.name)
   if (n.kind === 'function') name.append(el('span', 'suffix', '()'))
@@ -254,7 +282,30 @@ function neighbors(id) {
 }
 function tree() {
   const near = neighbors(current)
-  const roots = children.get(undefined) || []
+  const files = children.get(undefined) || []
+  const activeFile = moduleOf(current)
+  const single = fileOnly && activeFile
+  const large = !single && files.length > 12 && core.length
+  let roots = single ? [nodes.get(activeFile)] : files
+  if (large && !showAll) {
+    const selection = new Set([activeFile, ...core].filter(Boolean))
+    for (const id of near.keys()) {
+      if (selection.size >= 12) break
+      selection.add(moduleOf(id))
+    }
+    roots = files.filter(n => selection.has(n.id))
+  }
+  if (large) {
+    const line = el('div', 'core-bar')
+    const toggle = button(showAll ? '只看核心结构' : '显示全部文件', null, () => {
+      showAll = !showAll
+      limit = 500
+      render(true)
+    }, 'text-link')
+    toggle.textContent = toggle.title
+    line.append(el('span', '', (showAll ? '全部' : '核心') + ' · ' + roots.length + ' / ' + files.length), toggle)
+    body.append(line)
+  }
   const closedByDefault = n => n.kind === 'module' ? roots.length > 5 : n.kind !== 'class'
   const isClosed = n => folded.get(n.id) ?? closedByDefault(n)
   // Carry an indication of hidden connections up to the nearest visible ancestor.
@@ -277,16 +328,33 @@ function tree() {
       relation: near.get(n.id) || (hidden.has(n.id) ? '含关联' : ''), open: !closed, toggle })
     if (list.length && !closed) {
       const group = el('div', 'branch')
-      for (const child of list) {
-        if (shown >= limit) break
+      const visible = visibleChildren(n.id, list)
+      for (const child of visible) {
+        if (shown >= limit && !path.has(child.id)) continue
         group.append(branch(child))
+      }
+      if (visible.length < list.length && shown < limit) {
+        group.append(showChildren(n.id, list.length))
       }
       wrap.append(group)
     }
     return wrap
   }
+  // Always keep the editor's path visible, even in one very large file.
+  const path = new Set()
+  for (let n = nodes.get(current); n; n = nodes.get(n.parent)) path.add(n.id)
+  function visibleChildren(id, list) {
+    if (list.length <= 30 || expanded.has(id)) return list
+    let related = 0
+    return list.filter((node, i) => i < 15 || path.has(node.id) || (near.has(node.id) && ++related <= 10))
+  }
+  function showChildren(id, count) {
+    const more = button('显示全部 ' + count + ' 项', null, () => { expanded.add(id); render() }, 'text-link more-items')
+    more.textContent = more.title
+    return more
+  }
   for (const n of roots) {
-    if (shown >= limit) break
+    if (shown >= limit && !path.has(n.id)) continue
     body.append(branch(n))
   }
   body.classList.toggle('wired', near.size > 0)
@@ -299,7 +367,7 @@ function drawLinks() {
   const active = body.querySelector('.active')
   if (!active) return
   const targets = [...body.querySelectorAll('.related')]
-  const y = n => n.getBoundingClientRect().top - body.getBoundingClientRect().top + n.offsetHeight / 2
+  const y = n => (n.getBoundingClientRect().top - body.getBoundingClientRect().top) / navigation.scale + n.offsetHeight / 2
   const start = y(active)
   const links = svg('svg', { width: 19, height: body.offsetHeight, class: 'links', 'aria-hidden': 'true' })
   for (const node of targets) {
@@ -355,9 +423,19 @@ function localGraph(focus) {
       }
       return wrap
     }
-    for (const item of items) {
+    const key = JSON.stringify([focus, title])
+    const grouped = items.length > 16 && !expanded.has(key)
+    for (const item of grouped ? items.slice(0, 10) : items) {
       if (shown >= limit) break
       box.append(step(item, [focus]))
+    }
+    if (grouped) {
+      const more = button('显示全部 ' + items.length + ' 个' + title, null, () => {
+        expanded.add(key)
+        render()
+      }, 'text-link more-items')
+      more.textContent = more.title
+      box.append(more)
     }
     body.append(box)
   }
@@ -386,12 +464,29 @@ function localGraph(focus) {
 }
 
 function render(scroll = false) {
+  if (mode === 'workflow' && !flowTarget && !ownerOf(pinned, ['function','class']) && !panel) {
+    leaveWorkflow()
+    mode = 'all'
+    pinned = undefined
+    clearSearch()
+  }
   const previous = document.activeElement
   const id = previous?.closest('.row')?.dataset.id
   const testScroll = !scroll && mode === 'testing' ? testing.remember() : undefined
   const position = viewport.scrollTop
   const left = viewport.scrollLeft
-  const focus = pinned || current || nodes.keys().next().value
+  const focus = pinned || (mode === 'workflow' ? flowTarget : current) || nodes.keys().next().value
+  const temporary = mode === 'overview' || mode === 'data'
+  transient.hidden = !temporary
+  modes.hidden = temporary
+  temporaryTitle.textContent = mode === 'overview' ? '项目概括' : '数据流图'
+  flowTab.hidden = !flowTarget && !ownerOf(pinned, ['function', 'class'])
+  searchButton.hidden = locate.hidden = mode === 'overview'
+  scope.hidden = mode !== 'all' || !!filter || (children.get(undefined)?.length || 0) < 2
+  scope.disabled = !current
+  scope.title = fileOnly ? '显示整个项目' : '仅显示当前文件'
+  scope.setAttribute('aria-label', scope.title)
+  scope.setAttribute('aria-pressed', String(fileOnly && !!current))
   all.setAttribute('aria-pressed', String(mode === 'all'))
   local.setAttribute('aria-pressed', String(mode === 'local'))
   flowTab.setAttribute('aria-pressed', String(mode === 'workflow'))
@@ -399,9 +494,9 @@ function render(scroll = false) {
   if (panel) {
     modes.firstChild.textContent = mode === 'testing' ? '函数测试' : '工作流程'
     for (const control of bar.querySelectorAll('.zoom-level,.tool:has(.zoomIn),.tool:has(.zoomOut)')) control.hidden = mode === 'testing'
-    body.style.zoom = mode === 'testing' ? '1' : String(workflow.scale)
   }
-  input.placeholder = mode === 'workflow' ? '搜索类、函数或文件' : '搜索符号或文件'
+  navigation.apply()
+  input.placeholder = mode === 'workflow' ? '搜索类或函数' : '搜索符号或文件'
   collapse.hidden = mode !== 'all' || !!filter
   locate.disabled = !current
   body.className = 'content'
@@ -419,11 +514,13 @@ function render(scroll = false) {
     for (const n of nodes.values()) {
       if (shown >= limit) break
       if (mode === 'testing' && !testing.testable(n)) continue
-      if (mode === 'workflow' && !['module', 'class', 'function'].includes(n.kind)) continue
+      if (mode === 'workflow' && !['class', 'function'].includes(n.kind)) continue
+      if (mode === 'data' && !['module', 'class', 'function'].includes(n.kind)) continue
       if (n.name.toLowerCase().includes(filter)) body.append(row(n, { context: true, active: n.id === current }))
     }
     if (!shown) body.append(el('div', 'hint', '没有匹配的符号或文件'))
-  } else if (mode === 'testing') testing.render(focus)
+  } else if (temporary) structure.render(focus)
+  else if (mode === 'testing') testing.render(focus)
   else if (mode === 'workflow') workflow.render(focus)
   else if (mode === 'local') localGraph(focus)
   else tree()
@@ -432,10 +529,12 @@ function render(scroll = false) {
     more.textContent = '显示更多节点'
     body.append(more)
   }
-  footer.textContent = status || (mode === 'testing' && !filter ? testing.summary : mode === 'workflow' && !filter ? workflow.summary : filter ? shown + ' 个匹配项' :
+  statusText.textContent = status || (filter ? shown + ' 个匹配项' : temporary ? structure.summary :
+    mode === 'testing' ? testing.summary : mode === 'workflow' ? workflow.summary :
+    mode === 'all' && fileOnly && current ? '当前文件 · ' + nodes.get(moduleOf(current))?.name :
     (children.get(undefined)?.length || 0) + ' 个文件　' + (nodes.size - (children.get(undefined)?.length || 0)) + ' 个符号')
-  footer.title = footer.textContent
-  viewport.scrollTop = scroll && ['workflow','testing'].includes(mode) ? 0 : position
+  statusText.title = statusText.textContent
+  viewport.scrollTop = scroll && (temporary || ['workflow','testing'].includes(mode)) ? 0 : position
   viewport.scrollLeft = scroll ? 0 : left
   if (testScroll) testing.restore(testScroll)
   if (id && previous.className) {
@@ -445,15 +544,20 @@ function render(scroll = false) {
   if (scroll && !filter) body.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
   drawLinks()
   if (mode === 'workflow' && !filter) workflow.afterRender(scroll)
+  if (mode === 'data' && !filter) structure.highlight(scroll)
   save()
 }
 
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && mode !== 'overview') {
     e.preventDefault()
     searchBar.hidden = false
     input.focus()
     input.select()
+  }
+  if (e.key === 'Escape' && searchBar.hidden && ['overview','data'].includes(mode)) {
+    switchMode('all')
+    return
   }
   if (e.key === 'Escape' && !searchBar.hidden) {
     clearSearch()
@@ -478,22 +582,32 @@ window.addEventListener('message', event => {
   const msg = event.data
   if (msg?.type === 'testing') return testing.receive(msg)
   if (msg?.type === 'workflow') return workflow.receive(msg)
+  if (msg?.type === 'data' || msg?.type === 'overview') return structure.receive(msg)
   if (msg?.type !== 'update') return
   if (msg.graph) {
     index(msg.graph)
     workflow.observed = undefined
     workflow.invalidate()
+    structure.invalidate()
     testing.stale = true
   }
   workflow.cursor = msg.cursor
   current = msg.current
+  const previousTarget = flowTarget
+  flowTarget = msg.flowTarget || ownerOf(current, ['function','class'])?.id
   const changed = current !== lastActive
   if (changed) {
     reveal(current)
     if (!pinned) expanded.clear()
     lastActive = current
   }
-  if (msg.testing) {
+  if (msg.overview || msg.data) {
+    if (mode === 'workflow') leaveWorkflow()
+    mode = msg.overview ? 'overview' : 'data'
+    pinned = undefined
+    structure.invalidate()
+    clearSearch()
+  } else if (msg.testing) {
     if (mode === 'workflow') leaveWorkflow()
     mode = 'testing'
     pinned = msg.focus || current
@@ -511,9 +625,10 @@ window.addEventListener('message', event => {
     pinned = msg.focus !== current ? msg.focus : undefined
     clearSearch()
   }
-  if (changed || msg.graph || msg.local || msg.workflow || msg.testing || status !== msg.status) {
+  if (changed || previousTarget !== flowTarget || msg.graph || msg.local || msg.workflow || msg.testing || msg.data || msg.overview || status !== msg.status) {
     status = msg.status
-    render((changed && !pinned) || msg.local || msg.workflow || msg.testing)
+    render((changed && !pinned && mode !== 'overview') || msg.local || msg.workflow || msg.testing || msg.overview || msg.data)
   } else if (mode === 'workflow' && !filter) workflow.highlight(true)
+  else if (mode === 'data' && !filter) structure.highlight(true)
 })
 vscode.postMessage({ type: 'ready' })
