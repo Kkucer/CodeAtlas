@@ -9,6 +9,9 @@ import { TestController, testingCommand } from './testing/controller'
 import { ComplexityPanel } from './complexity/panel'
 import { summarize } from './architecture'
 import { dataFlow } from './dataflow'
+import { ContextPanels } from './context/panels'
+import { ContextModels } from './context/models'
+import { Journal } from './context/journal'
 
 const viewId = 'codeAtlas.graph'
 type Request = { mode: 'local' | 'workflow' | 'testing' | 'overview' | 'data'; id?: string }
@@ -75,13 +78,13 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private readonly tests: TestController
   private readonly base: vscode.Uri
-  constructor(private workspace: Workspace, context: vscode.ExtensionContext) {
+  constructor(private workspace: Workspace, context: vscode.ExtensionContext, journal: Journal) {
     this.base = context.extensionUri
     this.tests = new TestController(context, workspace, vscode, message => {
       for (const surface of [this.sidebar, this.panel]) {
         if (surface?.ready) void surface.view.webview.postMessage(message)
       }
-    }, pos => this.jump(pos))
+    }, pos => this.jump(pos), suite => journal.onTest(suite))
     context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => this.tests.refreshTrust()))
     this.setEditor(vscode.window.activeTextEditor)
   }
@@ -307,10 +310,15 @@ class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 }
 
-export function activate(context: vscode.ExtensionContext) {
+let journal: Journal | undefined
+
+export async function activate(context: vscode.ExtensionContext) {
   const workspace = new Workspace()
-  const sidebar = new Sidebar(workspace, context)
-  context.subscriptions.push(workspace, sidebar,
+  journal = await Journal.open(context, workspace)
+  const sidebar = new Sidebar(workspace, context, journal)
+  const models = new ContextModels(context, vscode)
+  context.subscriptions.push(journal, workspace, sidebar, models,
+    new ContextPanels(context.extensionUri, workspace, journal, models, () => sidebar.pythonEditor, pos => sidebar.jump(pos)),
     new ComplexityPanel(context.extensionUri, workspace, () => sidebar.pythonEditor, pos => sidebar.jump(pos)),
     vscode.window.registerWebviewViewProvider(viewId, sidebar),
     workspace.onChange(() => sidebar.render()),
@@ -344,4 +352,8 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }))
   void workspace.refresh()
+}
+
+export async function deactivate() {
+  await journal?.stop()
 }

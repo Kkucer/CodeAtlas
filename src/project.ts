@@ -141,7 +141,7 @@ export class Project {
     if (declared) {
       const type = declared.replace(/['"]/g, '').replace(/^Optional\[(.*)\]$/, '$1').split('|')[0].trim()
       if (type === 'Self') return ancestor(s, 'class')
-      const target = this.resolve(scope, type.split('.'), depth + 1)
+      const target = this.resolve(scope, type.replace(/\[.*\]$/, '').split('.'), depth + 1)
       if (target?.kind === 'class') return target
     }
     const expr = s.kind === 'function' ? s.returns[0] : s.expression

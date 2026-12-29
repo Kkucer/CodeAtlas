@@ -7,6 +7,8 @@ const folder = path.join(tmp, 'shop')
 fs.cpSync('examples/shop', folder, { recursive: true })
 fs.copyFileSync('examples/testing/checkout.py', path.join(folder, 'checkout.py'))
 fs.copyFileSync('examples/complexity/algorithms.py', path.join(folder, 'algorithms.py'))
+fs.copyFileSync('examples/exercise/stack.py', path.join(folder, 'stack.py'))
+fs.copyFileSync('examples/exercise/README.md', path.join(folder, 'README.md'))
 const binary = process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code'
 const args = ['--user-data-dir=' + path.join(tmp, 'profile'), '--extensions-dir=' + path.join(tmp, 'extensions')]
 let devPath = process.cwd()
@@ -25,12 +27,20 @@ if (process.argv.includes('--vsix')) {
 } else {
   args.push('--disable-extensions')
 }
-const result = spawnSync(binary, [
+function launch(testFile) {
+  return spawnSync(binary, [
   ...args, '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
   '--disable-updates', '--disable-telemetry', '--disable-gpu',
-  '--extensionDevelopmentPath=' + devPath, '--extensionTestsPath=' + path.resolve('test/vscode.cjs'),
+  '--extensionDevelopmentPath=' + devPath, '--extensionTestsPath=' + path.resolve(testFile),
   folder
-], { stdio: 'inherit', timeout: 60000 })
+  ], { stdio: 'inherit', timeout: 60000 })
+}
+let result = launch('test/vscode.cjs')
+if (result.status === 0) {
+  const stack = path.join(folder, 'stack.py')
+  fs.writeFileSync(stack, '# inserted while VS Code was closed\n\n' + fs.readFileSync(stack, 'utf8'))
+  result = launch('test/resume.cjs')
+}
 if (result.error) console.error(result.error)
 if (result.status === 0) fs.rmSync(tmp, { recursive:true, force:true, maxRetries: 3 })
 else console.error('Isolated test logs:', tmp)

@@ -24,7 +24,8 @@ export class TestController implements vscode.Disposable {
 
   constructor(private context: Pick<vscode.ExtensionContext, 'asAbsolutePath' | 'workspaceState'>,
     private workspace: Pick<Workspace, 'project'>, private api: typeof vscode,
-    private post: (message: Message) => void, private jump: (pos: Position) => Promise<void>) {
+    private post: (message: Message) => void, private jump: (pos: Position) => Promise<void>,
+    private onResults?: (suite: Suite) => void) {
     this.resources = context.asAbsolutePath('resources')
   }
 
@@ -84,6 +85,7 @@ export class TestController implements vscode.Disposable {
   private async persist(suite: Suite) {
     suite.revision++
     await this.context.workspaceState.update('tests:' + suite.target.id, suite.samples)
+    this.onResults?.(suite)
   }
 
   async handle(msg: Payload) {
@@ -267,6 +269,7 @@ export class TestController implements vscode.Disposable {
         if (report.phase === 'import' || report.problem?.includes('无法启动')) break
       }
       if (suite.revision !== before) return
+      if (!reference && count) this.onResults?.(suite)
       if (job.cancel.signal.aborted) suite.notice = '已停止，保留已完成的结果。'
       else if (reference) suite.notice = '参考函数 ' + target.name + ' 已补充 ' + count + ' 条预期。'
     } finally {

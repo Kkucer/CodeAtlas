@@ -17,3 +17,5 @@
 
 !media/structure.css
 !media/structure.js
+!media/context/view.js
+!media/context/view.css

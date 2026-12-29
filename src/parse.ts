@@ -83,6 +83,12 @@ export function parse(source: Source): Parsed {
       const base = path(n.firstChild, depth + 1)
       return base.length ? [...base, raw(n.lastChild)] : []
     }
+    // A generic constructor such as Box[str]() calls Box. Ordinary indexed
+    // reads, including heap[i], must not acquire the container's class.
+    if (n.name === 'MemberExpression' && n.lastChild?.name === 'Subscript' && n.parent?.name === 'CallExpression') {
+      const base = path(n.firstChild, depth + 1)
+      if (/^[A-Z]/.test(base.at(-1) || '')) return base
+    }
     if (n.name === 'ParenthesizedExpression') return path(n.firstChild?.nextSibling, depth + 1)
     return []
   }
@@ -380,6 +386,11 @@ export function parse(source: Source): Parsed {
         if (n.lastChild?.name === 'PropertyName') {
           walk(list[0], scope, '读取', initializer)
           use(n.lastChild, scope, role, { path: path(n), initializer })
+          return
+        }
+        if (role === '调用' && n.lastChild?.name === 'Subscript' && path(n).length) {
+          walk(list[0], scope, '调用', initializer)
+          walk(n.lastChild, scope, '类型', initializer)
           return
         }
         break

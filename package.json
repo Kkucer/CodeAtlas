@@ -1,8 +1,8 @@
 {
   "name": "codeatlas-python",
   "displayName": "CodeAtlas · Python 代码地图",
-  "description": "中文悬停说明，实时查看 Python 架构与调用关系，按需概括项目、追踪流程、分析复杂度并生成测试。",
-  "version": "0.5.0",
+  "description": "中文读懂 Python 题意、架构和执行流程，自动记录项目进度，一键回到上次工作位置。支持复杂度分析和测试。",
+  "version": "0.6.0",
   "publisher": "codeatlas-local",
   "private": true,
   "engines": {
@@ -14,7 +14,9 @@
     "Testing"
   ],
   "activationEvents": [
-    "onLanguage:python"
+    "onLanguage:python",
+    "workspaceContains:**/*.py",
+    "workspaceContains:**/*.pyw"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -110,6 +112,36 @@
         "title": "分析时间与空间复杂度",
         "category": "CodeAtlas",
         "icon": "$(graph-line)"
+      },
+      {
+        "command": "codeAtlas.explainExercise",
+        "title": "用中文解释题目",
+        "category": "CodeAtlas",
+        "icon": "$(book)"
+      },
+      {
+        "command": "codeAtlas.journal",
+        "title": "查看开发记录",
+        "category": "CodeAtlas",
+        "icon": "$(history)"
+      },
+      {
+        "command": "codeAtlas.resume",
+        "title": "回到上次工作位置",
+        "category": "CodeAtlas",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "codeAtlas.clearJournal",
+        "title": "清除开发记录",
+        "category": "CodeAtlas",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "codeAtlas.configureContextAI",
+        "title": "为题意和开发记录配置模型 API",
+        "category": "CodeAtlas",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "menus": {
@@ -133,6 +165,16 @@
           "command": "codeAtlas.dataFlow",
           "when": "view == codeAtlas.graph",
           "group": "1_structure@2"
+        },
+        {
+          "command": "codeAtlas.journal",
+          "when": "view == codeAtlas.graph",
+          "group": "2_development@1"
+        },
+        {
+          "command": "codeAtlas.explainExercise",
+          "when": "view == codeAtlas.graph && codeAtlas.hasExercise",
+          "group": "2_development@0"
         }
       ],
       "editor/context": [
@@ -159,6 +201,11 @@
         {
           "command": "codeAtlas.testing",
           "group": "3_test@1"
+        },
+        {
+          "command": "codeAtlas.explainExercise",
+          "group": "1_read@2",
+          "when": "codeAtlas.hasExercise"
         }
       ]
     },
@@ -195,6 +242,23 @@
           "minimum": 500,
           "maximum": 60000,
           "description": "单个用例的最长运行时间，单位为毫秒。"
+        },
+        "codeAtlas.exerciseHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "识别到编程题时，在题目接口上方显示「用中文看题意」。"
+        },
+        "codeAtlas.journal.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "自动在当前 VS Code 工作区存储中维护最近 10 次开发记录。关闭会暂停记录。"
+        },
+        "codeAtlas.journal.showOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "重新打开项目时，显示简短的上次编程回顾和返回按钮。"
         }
       }
     },
@@ -206,12 +270,12 @@
     ]
   },
   "scripts": {
-    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js && node --check media/complexity/panel.js && node --check media/structure.js",
+    "check": "tsc --noEmit && node --check media/graph.js && node --check media/workflow.js && node --check media/testing.js && node --check media/complexity/panel.js && node --check media/structure.js && node --check media/context/view.js",
     "build": "esbuild src/extension.ts --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.js",
     "vscode:prepublish": "npm run check && npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "package": "vsce package --no-dependencies --githubBranch main --skip-license",
-    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts && node --import tsx test/complexity-ui.ts && node --import tsx test/structure-ui.ts",
+    "test:ui": "node --import tsx test/ui.ts && node --import tsx test/flow-ui.ts && node --import tsx test/testing-ui.ts && node --import tsx test/complexity-ui.ts && node --import tsx test/structure-ui.ts && node --import tsx test/context-ui.ts",
     "test:host": "npm run build && node test/run-vscode.cjs",
     "test:vsix": "npm run package && node test/run-vscode.cjs --vsix"
   },
